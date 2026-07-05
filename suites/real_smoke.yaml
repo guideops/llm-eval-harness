@@ -1,0 +1,21 @@
+name: real_smoke
+repeats: 1
+concurrency: 1
+timeout_s: 60
+max_retries: 0
+retry_backoff_s: 0.5
+max_cost_usd: 0.01
+models:
+  - claude-opus-4-8-native
+  - claude-sonnet-5-native
+  - gpt-4o-openrouter
+  - north-mini-code-free-openrouter
+tasks:
+  - id: real_smoke_arithmetic
+    track: reasoning
+    prompt: |
+      What is 19 + 23?
+      Return only the number.
+    max_tokens: 128
+    scorer: numeric
+    gold: 42

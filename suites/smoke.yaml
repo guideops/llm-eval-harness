@@ -1,0 +1,36 @@
+name: smoke
+repeats: 1
+concurrency: 2
+timeout_s: 60
+max_retries: 1
+retry_backoff_s: 0.5
+models:
+  - claude-opus-4-8-native
+  - claude-sonnet-5-native
+  - gpt-4o-openrouter
+  - north-mini-code-free-openrouter
+tasks:
+  - id: add_numbers
+    track: coding
+    prompt: |
+      Write Python code defining add_numbers(a, b).
+      Return only the code.
+    tests:
+      - assert add_numbers(2, 3) == 5
+      - assert add_numbers(-2, 5) == 3
+  - id: arithmetic_42
+    track: reasoning
+    prompt: What is 6 * 7? Return only the number.
+    scorer: numeric
+    gold: 42
+  - id: latency_dashboard
+    track: showcase
+    prompt: |
+      Build a single self-contained HTML file for a compact model latency dashboard.
+      Include a title, a small chart, and polished CSS. Return only HTML.
+    scorer: constraints
+    constraints:
+      contains:
+        - <html
+        - </html>
+      min_chars: 200

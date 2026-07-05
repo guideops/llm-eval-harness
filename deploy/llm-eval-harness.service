@@ -1,0 +1,16 @@
+[Unit]
+Description=LLM Eval Harness Streamlit App
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/root/llm-eval-harness
+ExecStart=/root/llm-eval-harness/scripts/run_streamlit.sh
+Restart=on-failure
+RestartSec=5
+Environment=UV_CACHE_DIR=/root/.cache/uv
+Environment=PYTHONPATH=/root/llm-eval-harness
+
+[Install]
+WantedBy=multi-user.target

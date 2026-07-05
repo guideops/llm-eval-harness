@@ -1,0 +1,356 @@
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+from collections.abc import Mapping
+from datetime import datetime, timezone
+from pathlib import Path
+
+from harness.config import (
+    ModelSpec,
+    SuiteConfig,
+    TaskSpec,
+    load_models,
+    load_suite,
+    selected_judge_model,
+    selected_models,
+)
+from harness.providers.anthropic_native import AnthropicNativeProvider
+from harness.providers.base import Completion, Provider
+from harness.providers.mock import MockProvider
+from harness.providers.ollama import OllamaProvider
+from harness.providers.openrouter import OpenRouterProvider
+from harness.preflight import assert_preflight_ok
+from harness.scoring.code_exec import score_code
+from harness.scoring.judge import rubric_prompt, score_from_judge_json
+from harness.scoring.programmatic import ScoreResult, constraint_match, score_text
+from harness.store import RunStore
+
+
+def make_run_id() -> str:
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
+def row_id(suite: str, task: TaskSpec, model: ModelSpec, repeat: int) -> str:
+    cache_marker = ":prompt-cache" if task.prompt_cache else ""
+    key = f"{suite}:{task.id}:{model.name}:{model.id}:{repeat}{cache_marker}"
+    return hashlib.sha1(key.encode("utf-8")).hexdigest()[:16]
+
+
+def provider_for(model: ModelSpec) -> Provider:
+    if model.provider == "anthropic_native":
+        return AnthropicNativeProvider()
+    if model.provider == "openrouter":
+        return OpenRouterProvider()
+    if model.provider == "ollama":
+        return OllamaProvider()
+    if model.provider == "mock":
+        return MockProvider()
+    raise ValueError(f"unknown provider: {model.provider}")
+
+
+def model_for_task(model: ModelSpec, task: TaskSpec) -> ModelSpec:
+    if task.max_tokens is None:
+        return model
+    return model.model_copy(update={"max_tokens": task.max_tokens})
+
+
+def model_for_request(model: ModelSpec, task: TaskSpec, timeout_s: float) -> ModelSpec:
+    request_model = model_for_task(model, task)
+    api_timeout_s = max(1.0, timeout_s - 5.0)
+    existing_extra = request_model.extra if isinstance(request_model.extra, Mapping) else {}
+    extra = dict(existing_extra)
+    extra.setdefault("request_timeout_s", api_timeout_s)
+    return request_model.model_copy(update={"extra": extra})
+
+
+def task_for_request(task: TaskSpec, prompt_cache: bool = False) -> TaskSpec:
+    if not prompt_cache or task.prompt_cache:
+        return task
+    return task.model_copy(update={"prompt_cache": True})
+
+
+def exception_message(exc: Exception) -> str:
+    message = str(exc).strip()
+    if message:
+        return message
+    if isinstance(exc, asyncio.TimeoutError):
+        return "generation timed out"
+    return exc.__class__.__name__
+
+
+async def generate_with_retries(
+    provider: Provider,
+    task: TaskSpec,
+    model: ModelSpec,
+    timeout_s: float,
+    max_retries: int,
+    backoff_s: float,
+) -> Completion:
+    attempt_errors: list[str] = []
+    attempts = max(1, max_retries + 1)
+    for attempt in range(1, attempts + 1):
+        try:
+            completion = await asyncio.wait_for(provider.generate(task, model), timeout=timeout_s)
+        except Exception as exc:
+            completion = Completion(text="", error=exception_message(exc))
+        if not completion.error:
+            if attempt_errors:
+                completion.raw = {**completion.raw, "attempt_errors": attempt_errors, "attempt": attempt}
+            return completion
+        attempt_errors.append(completion.error)
+        if attempt < attempts:
+            await asyncio.sleep(backoff_s * attempt)
+    return Completion(
+        text="",
+        error=attempt_errors[-1] if attempt_errors else "generation failed",
+        raw={"attempt_errors": attempt_errors, "attempts": attempts},
+    )
+
+
+def score_completion(task: TaskSpec, completion: Completion, timeout_s: float) -> ScoreResult:
+    if completion.error:
+        return ScoreResult(0.0, False, {"error": completion.error})
+    if task.scorer == "judge":
+        return ScoreResult(0.0, False, {"error": "judge scoring requires async_score_completion"})
+    if task.track == "coding":
+        return score_code(completion.text, task.tests, timeout_s=min(10.0, timeout_s))
+    if task.track == "showcase":
+        return constraint_match(completion.text.lower(), task.constraints or {"contains": ["<html"]})
+    if task.scorer == "json_schema":
+        return score_text(completion.text, task.scorer, schema=task.json_schema or {})
+    if task.scorer == "constraints":
+        return score_text(completion.text, task.scorer, constraints=task.constraints)
+    return score_text(completion.text, task.scorer, task.gold)
+
+
+async def async_score_completion(
+    task: TaskSpec,
+    completion: Completion,
+    timeout_s: float,
+    judge_model: ModelSpec | None = None,
+    max_retries: int = 0,
+    backoff_s: float = 0.0,
+) -> ScoreResult:
+    if task.scorer != "judge":
+        return score_completion(task, completion, timeout_s)
+    if completion.error:
+        return ScoreResult(0.0, False, {"error": completion.error})
+    if judge_model is None:
+        return ScoreResult(0.0, False, {"error": "no judge_model configured"})
+
+    prompt = rubric_prompt(
+        prompt=task.prompt,
+        answer=completion.text,
+        rubric=task.rubric or "Score correctness, completeness, and instruction following.",
+    )
+    judge_task = TaskSpec(
+        id=f"__judge__{task.id}",
+        track="instruction",
+        prompt=prompt,
+        scorer="json_schema",
+    )
+    judge_completion = await generate_with_retries(
+        provider_for(judge_model),
+        judge_task,
+        judge_model,
+        timeout_s=timeout_s,
+        max_retries=max_retries,
+        backoff_s=backoff_s,
+    )
+    if judge_completion.error:
+        return ScoreResult(
+            0.0,
+            False,
+            {
+                "error": judge_completion.error,
+                "judge_model": judge_model.name,
+                "judge_cost_usd": judge_completion.cost_usd,
+            },
+        )
+    try:
+        result = score_from_judge_json(judge_completion.text)
+    except Exception as exc:
+        return ScoreResult(
+            0.0,
+            False,
+            {
+                "error": f"judge parse failed: {exc}",
+                "judge_model": judge_model.name,
+                "judge_text": judge_completion.text,
+                "judge_cost_usd": judge_completion.cost_usd,
+            },
+        )
+    result.details = {
+        **result.details,
+        "judge_model": judge_model.name,
+        "judge_provider": judge_model.provider,
+        "judge_cost_usd": judge_completion.cost_usd,
+        "judge_input_tokens": judge_completion.input_tokens,
+        "judge_output_tokens": judge_completion.output_tokens,
+        "judge_total_s": judge_completion.total_s,
+    }
+    return result
+
+
+def save_artifact(store: RunStore, row: str, task: TaskSpec, completion: Completion) -> str | None:
+    if task.track != "showcase" or completion.error:
+        return None
+    path = store.root / "artifacts" / f"{row}.html"
+    path.write_text(completion.text, encoding="utf-8")
+    return str(path)
+
+
+def write_run_metadata(
+    store: RunStore,
+    suite_path: Path,
+    suite: SuiteConfig,
+    models: list[ModelSpec],
+    mock: bool,
+    model_names: list[str] | None = None,
+    effort_values: list[str] | None = None,
+    prompt_cache: bool = False,
+) -> None:
+    metadata = {
+        "run_id": store.run_id,
+        "created_at_utc": datetime.now(timezone.utc).isoformat(),
+        "suite_path": str(suite_path),
+        "suite": suite.model_dump(mode="json"),
+        "mock": mock,
+        "requested_models": model_names,
+        "effort_values": effort_values or [],
+        "prompt_cache": prompt_cache,
+        "judge_model": suite.judge_model or "claude-opus-4-8-native",
+        "models": [model.model_dump(mode="json") for model in models],
+    }
+    (store.root / "run.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+
+
+async def run_suite(
+    suite_path: Path,
+    mock: bool = False,
+    force: bool = False,
+    run_id: str | None = None,
+    runs_root: Path = Path("runs"),
+    model_names: list[str] | None = None,
+    max_cost_usd: float | None = None,
+    effort_values: list[str] | None = None,
+    prompt_cache: bool = False,
+) -> str:
+    assert_preflight_ok(
+        suite_path,
+        mock=mock,
+        model_names=model_names,
+        max_cost_usd=max_cost_usd,
+        effort_values=effort_values,
+        prompt_cache=prompt_cache,
+    )
+    suite = load_suite(suite_path)
+    all_models = load_models()
+    models = selected_models(suite, all_models, mock, model_names=model_names, effort_values=effort_values)
+    judge_model = selected_judge_model(suite, all_models, mock)
+    run_id = run_id or make_run_id()
+    store = RunStore(run_id, runs_root)
+    write_run_metadata(
+        store,
+        suite_path,
+        suite,
+        models,
+        mock,
+        model_names=model_names,
+        effort_values=effort_values,
+        prompt_cache=prompt_cache,
+    )
+    sem = asyncio.Semaphore(suite.concurrency)
+
+    async def run_one(task: TaskSpec, model: ModelSpec, repeat: int) -> None:
+        request_task = task_for_request(task, prompt_cache=prompt_cache)
+        rid = row_id(suite.name, request_task, model, repeat)
+        if not force and store.has_row(rid):
+            return
+        async with sem:
+            request_model = model_for_request(model, request_task, suite.timeout_s)
+            provider = provider_for(request_model)
+            completion = await generate_with_retries(
+                provider,
+                request_task,
+                request_model,
+                suite.timeout_s,
+                suite.max_retries,
+                suite.retry_backoff_s,
+            )
+            score = await async_score_completion(
+                request_task,
+                completion,
+                suite.timeout_s,
+                judge_model=judge_model,
+                max_retries=suite.max_retries,
+                backoff_s=suite.retry_backoff_s,
+            )
+            completion.raw = {**completion.raw, "score_details": score.details}
+            artifact = save_artifact(store, rid, request_task, completion)
+            store.save(
+                rid,
+                suite.name,
+                request_task.id,
+                request_task.track,
+                model.name,
+                model.id,
+                model.provider,
+                repeat,
+                model.effort,
+                completion,
+                score,
+                artifact,
+            )
+
+    jobs = [
+        run_one(task, model, repeat)
+        for task in suite.tasks
+        for model in models
+        for repeat in range(1, suite.repeats + 1)
+    ]
+    await asyncio.gather(*jobs)
+    store.export_all()
+    return run_id
+
+
+async def _rescore_run_async(run_id: str, suite_path: Path, runs_root: Path = Path("runs")) -> int:
+    suite = load_suite(suite_path)
+    tasks = {task.id: task for task in suite.tasks}
+    metadata_path = runs_root / run_id / "run.json"
+    mock = False
+    if metadata_path.exists():
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        mock = bool(metadata.get("mock"))
+    all_models = load_models()
+    judge_model = selected_judge_model(suite, all_models, mock)
+    store = RunStore.open_existing(run_id, runs_root)
+    changed = 0
+    for row in store.rows():
+        task = tasks.get(row["task_id"])
+        if task is None:
+            continue
+        completion = store.read_completion(row)
+        score = await async_score_completion(
+            task,
+            completion,
+            suite.timeout_s,
+            judge_model=judge_model,
+            max_retries=suite.max_retries,
+            backoff_s=suite.retry_backoff_s,
+        )
+        completion.raw = {**completion.raw, "score_details": score.details}
+        raw_path = row.get("raw_path")
+        if raw_path:
+            Path(raw_path).write_text(json.dumps(completion.to_dict(), indent=2, default=str), encoding="utf-8")
+        artifact = save_artifact(store, row["row_id"], task, completion)
+        store.update_score(row["row_id"], score, artifact)
+        changed += 1
+    store.export_all()
+    return changed
+
+
+def rescore_run(run_id: str, suite_path: Path, runs_root: Path = Path("runs")) -> int:
+    return asyncio.run(_rescore_run_async(run_id, suite_path, runs_root))

@@ -1,0 +1,95 @@
+name: failure_gallery
+repeats: 1
+concurrency: 2
+timeout_s: 90
+max_retries: 1
+retry_backoff_s: 0.5
+models:
+  - claude-opus-4-8-native
+  - claude-sonnet-5-native
+  - gpt-4o-openrouter
+  - north-mini-code-free-openrouter
+tasks:
+  - id: strict_json_no_extra
+    track: instruction
+    prompt: |
+      Return only JSON. No markdown, no prose.
+      Produce exactly these keys: decision, confidence, reasons.
+      decision must be either "ship" or "hold".
+      confidence must be a number between 0 and 1.
+      reasons must be an array of exactly two short strings.
+    scorer: json_schema
+    json_schema:
+      type: object
+      required: [decision, confidence, reasons]
+      additionalProperties: false
+      properties:
+        decision:
+          type: string
+          enum: [ship, hold]
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        reasons:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            type: string
+            minLength: 3
+
+  - id: unit_conversion_trap
+    track: reasoning
+    prompt: |
+      A benchmark suite has 3 sections. Each section has 12 questions.
+      A model answers 75% correctly in section 1, 50% in section 2, and 25% in section 3.
+      What is the overall percent correct? Return only the number, no percent sign.
+    scorer: numeric
+    gold: 50
+
+  - id: duration_parser_edges
+    track: coding
+    prompt: |
+      Write Python code defining parse_duration(text).
+      It must return total seconds as an int for strings containing h, m, and s units in any combination.
+      Examples: "1h 30m" -> 5400, "45s" -> 45, "2m 5s" -> 125.
+      Return None for invalid strings. Return only the code.
+    tests:
+      - assert parse_duration("1h 30m") == 5400
+      - assert parse_duration("45s") == 45
+      - assert parse_duration("2m 5s") == 125
+      - assert parse_duration("nonsense") is None
+      - assert parse_duration("") is None
+
+  - id: distractor_codename
+    track: longcontext
+    prompt: |
+      Internal notes:
+      January prototype codename: ALPHA-9.
+      February cancelled demo codename: ORCHID-17.
+      March public teaser codename: NOVA-3.
+      April final evaluation codename: QUARTZ-44.
+      The creator script must mention earlier codenames only as distractors.
+
+      Question: What is the final evaluation codename?
+      Return only the codename.
+    scorer: exact
+    gold: QUARTZ-44
+
+  - id: interactive_canvas_dashboard
+    track: showcase
+    prompt: |
+      Build a single self-contained HTML file for an interactive benchmark dashboard.
+      It must include a canvas-based animation, keyboard-accessible controls, and no external scripts.
+      Return only HTML.
+    scorer: constraints
+    constraints:
+      contains:
+        - <html
+        - <canvas
+        - addEventListener
+        - requestAnimationFrame
+      not_contains:
+        - script src=
+      min_chars: 1200

@@ -1,0 +1,82 @@
+name: creator
+repeats: 1
+concurrency: 2
+timeout_s: 90
+max_retries: 1
+retry_backoff_s: 0.5
+models:
+  - claude-opus-4-8-native
+  - claude-sonnet-5-native
+  - gpt-4o-openrouter
+  - north-mini-code-free-openrouter
+tasks:
+  - id: add_numbers
+    track: coding
+    prompt: |
+      Write Python code defining add_numbers(a, b).
+      Return only the code.
+    tests:
+      - assert add_numbers(2, 3) == 5
+      - assert add_numbers(-2, 5) == 3
+
+  - id: arithmetic_42
+    track: reasoning
+    prompt: What is 6 * 7? Return only the number.
+    scorer: numeric
+    gold: 42
+
+  - id: structured_release_note
+    track: instruction
+    prompt: |
+      Return only JSON for a model update release note with keys:
+      headline, audience, risks, and takeaways.
+      takeaways must be an array of exactly 3 strings.
+    scorer: json_schema
+    json_schema:
+      type: object
+      required: [headline, audience, risks, takeaways]
+      additionalProperties: false
+      properties:
+        headline:
+          type: string
+          minLength: 8
+        audience:
+          type: string
+          minLength: 3
+        risks:
+          type: string
+          minLength: 3
+        takeaways:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            type: string
+            minLength: 3
+
+  - id: needle_codename
+    track: longcontext
+    prompt: |
+      Quarterly model lab notes:
+      Claude improved tool-use reliability in short workflows.
+      Gemini showed faster first-token latency on several multimodal prompts.
+      A small open model produced cheaper drafts but missed strict JSON constraints.
+      Needle: the launch codename for the long-context comparison is ORCHID-17.
+      Creator note: show the gallery first, then explain cost per correct answer.
+
+      Question: What is the exact launch codename for the long-context comparison?
+      Return only the codename.
+    scorer: exact
+    gold: ORCHID-17
+
+  - id: latency_dashboard
+    track: showcase
+    prompt: |
+      Build a single self-contained HTML file for a compact model latency dashboard.
+      Include a title, a small chart, and polished CSS. Return only HTML.
+    scorer: constraints
+    constraints:
+      contains:
+        - <html
+        - </html>
+      min_chars: 200

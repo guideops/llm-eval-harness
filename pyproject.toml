@@ -1,0 +1,32 @@
+[project]
+name = "llm-eval-harness"
+version = "0.1.0"
+description = "Lean LLM eval harness for model-update comparisons (metrics + interactive app + visual showcase)."
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "anthropic>=0.40",      # native Claude: adaptive thinking, effort, prompt caching, streaming TTFT
+    "openai>=1.40",         # used against OpenRouter (base_url override)
+    "httpx>=0.27",
+    "pydantic>=2.7",
+    "pyyaml>=6.0",
+    "typer>=0.12",
+    "jinja2>=3.1",
+    "python-dotenv>=1.0",
+    "jsonschema>=4.23",
+    "streamlit>=1.37",      # primary interactive UI; bundles pandas/altair for native charts
+]
+
+[project.optional-dependencies]
+render = ["playwright>=1.45"]    # showcase artifact screenshots (uv run playwright install chromium)
+datasets = ["datasets>=2.20"]   # pull GPQA/AIME/HumanEval-style items from HuggingFace
+report = ["plotly>=5.22"]        # static HTML export charts (in-app charts use Streamlit-native)
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

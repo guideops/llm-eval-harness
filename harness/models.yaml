@@ -1,0 +1,32 @@
+models:
+  - name: claude-opus-4-8-native
+    provider: anthropic_native
+    id: claude-opus-4-8
+    effort: high
+    max_tokens: 4096
+    context_window_tokens: 1000000
+    price_input_per_million: 5.0
+    price_output_per_million: 25.0
+  - name: claude-sonnet-5-native
+    provider: anthropic_native
+    id: claude-sonnet-5
+    effort: medium
+    max_tokens: 4096
+    context_window_tokens: 1000000
+    price_input_per_million: 2.0
+    price_output_per_million: 10.0
+  - name: gpt-4o-openrouter
+    provider: openrouter
+    id: openai/gpt-4o
+    max_tokens: 2048
+  - name: north-mini-code-free-openrouter
+    provider: openrouter
+    id: cohere/north-mini-code:free
+    max_tokens: 2048
+  - name: llama3.1-8b-ollama
+    provider: ollama
+    id: llama3.1:8b
+    enabled: false
+    max_tokens: 2048
+    extra:
+      timeout_s: 180
