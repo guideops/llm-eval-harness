@@ -15,6 +15,7 @@ from harness.report.reference import fetch_and_write_reference, load_reference
 from harness.report.theme import streamlit_css
 from harness.review import export_review_csv, load_human_labels, merge_review_csv_text, review_summary
 from harness.run_check import check_run, repair_run_exports
+from harness.verdict import build_verdict
 
 
 def page(title: str) -> None:
@@ -78,6 +79,7 @@ def run_files(run_id: str) -> dict[str, Path]:
     return {
         "report": root / "report.html",
         "brief": root / "brief.md",
+        "verdict": root / "verdict.md",
         "csv": root / "results.csv",
         "json": root / "results.json",
         "pairwise_json": root / "pairwise.json",
@@ -163,6 +165,11 @@ def cached_reference(run_id: str) -> dict[str, Any] | None:
 @st.cache_data(ttl=2)
 def cached_run_check(run_id: str) -> dict[str, Any]:
     return check_run(run_id)
+
+
+@st.cache_data(ttl=2)
+def cached_verdict(run_id: str) -> dict[str, Any]:
+    return build_verdict(run_id)
 
 
 @st.cache_data(ttl=2)

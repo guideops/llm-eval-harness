@@ -23,6 +23,8 @@ class ModelSpec(BaseModel):
     id: str
     enabled: bool = True
     effort: str | None = None
+    temperature: float | None = None
+    seed: int | None = None
     max_tokens: int = 2048
     context_window_tokens: int | None = None
     price_input_per_million: float = 0.0
@@ -32,12 +34,24 @@ class ModelSpec(BaseModel):
 
 class TaskSpec(BaseModel):
     id: str
-    track: Literal["coding", "reasoning", "instruction", "longcontext", "showcase"]
+    track: Literal[
+        "coding",
+        "reasoning",
+        "instruction",
+        "longcontext",
+        "showcase",
+        "classification",
+        "extraction",
+        "refusal",
+        "summarization",
+    ]
     prompt: str
+    system: str | None = None
     prompt_cache: bool = False
     max_tokens: int | None = None
     scorer: str = "exact"
     gold: str | float | int | None = None
+    labels: list[str] = Field(default_factory=list)
     tests: list[str] = Field(default_factory=list)
     json_schema: dict[str, Any] | None = None
     constraints: dict[str, Any] = Field(default_factory=dict)
@@ -54,7 +68,8 @@ class SuiteConfig(BaseModel):
     judge_model: str | None = None
     max_cost_usd: float | None = None
     models: list[str] = Field(default_factory=list)
-    tasks: list[TaskSpec]
+    includes: list[str] = Field(default_factory=list)
+    tasks: list[TaskSpec] = Field(default_factory=list)
 
 
 def _read_yaml(path: Path) -> dict[str, Any]:
@@ -71,7 +86,24 @@ def load_models(path: Path | None = None) -> list[ModelSpec]:
 
 
 def load_suite(path: Path) -> SuiteConfig:
-    return SuiteConfig(**_read_yaml(path))
+    suite = SuiteConfig(**_read_yaml(path))
+    if not suite.includes:
+        return suite
+    tasks = list(suite.tasks)
+    seen = {task.id for task in tasks}
+    for include in suite.includes:
+        include_path = Path(include)
+        if not include_path.is_absolute():
+            include_path = path.parent / include_path
+        included = load_suite(include_path)
+        for task in included.tasks:
+            if task.id in seen:
+                raise ValueError(f"duplicate task id '{task.id}' from include {include}")
+            seen.add(task.id)
+            tasks.append(task)
+    if not tasks:
+        raise ValueError(f"{path} resolved to zero tasks")
+    return suite.model_copy(update={"tasks": tasks})
 
 
 def model_rows(

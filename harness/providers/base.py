@@ -22,6 +22,7 @@ class Completion:
     total_s: float = 0.0
     tokens_per_sec: float = 0.0
     refused: bool = False
+    stop_reason: str | None = None
     error: str | None = None
     raw: dict[str, Any] = field(default_factory=dict)
 

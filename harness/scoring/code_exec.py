@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import os
-import resource
 import subprocess
 import sys
 import tempfile
 import textwrap
 from pathlib import Path
+
+try:
+    import resource  # Unix only; sandbox falls back to timeout-only limits elsewhere
+except ImportError:
+    resource = None
 
 from harness.scoring.programmatic import ScoreResult
 
@@ -23,6 +27,8 @@ def extract_python(text: str) -> str:
 
 
 def _limits() -> None:
+    if resource is None:
+        return
     resource.setrlimit(resource.RLIMIT_CPU, (2, 2))
     resource.setrlimit(resource.RLIMIT_AS, (256 * 1024 * 1024, 256 * 1024 * 1024))
 
@@ -62,7 +68,7 @@ def score_code(text: str, tests: list[str], timeout_s: float = 5.0) -> ScoreResu
                 text=True,
                 capture_output=True,
                 timeout=timeout_s,
-                preexec_fn=_limits if hasattr(resource, "RLIMIT_AS") else None,
+                preexec_fn=_limits if resource is not None and hasattr(resource, "RLIMIT_AS") else None,
             )
         except subprocess.TimeoutExpired as exc:
             return ScoreResult(

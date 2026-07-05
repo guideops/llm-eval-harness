@@ -68,18 +68,31 @@ class OpenRouterProvider(Provider):
         ttft = None
         parts: list[str] = []
         usage = None
+        finish_reason = None
+        messages: list[dict[str, str]] = []
+        if task.system:
+            messages.append({"role": "system", "content": task.system})
+        messages.append({"role": "user", "content": task.prompt})
+        request_kwargs: dict[str, Any] = {
+            "model": model.id,
+            "messages": messages,
+            "max_tokens": model.max_tokens,
+            "stream": True,
+        }
+        if model.temperature is not None:
+            request_kwargs["temperature"] = model.temperature
+        if model.seed is not None:
+            request_kwargs["seed"] = model.seed
         try:
-            stream = client.chat.completions.create(
-                model=model.id,
-                messages=[{"role": "user", "content": task.prompt}],
-                max_tokens=model.max_tokens,
-                stream=True,
-            )
+            stream = client.chat.completions.create(**request_kwargs)
             for chunk in stream:
                 if _get_attr(chunk, "usage"):
                     usage = _get_attr(chunk, "usage")
                 choices = _get_attr(chunk, "choices", [])
                 if choices:
+                    chunk_finish = _get_attr(choices[0], "finish_reason")
+                    if chunk_finish:
+                        finish_reason = chunk_finish
                     delta = _get_attr(choices[0], "delta")
                     content = _get_attr(delta, "content")
                     if content:
@@ -104,5 +117,6 @@ class OpenRouterProvider(Provider):
             ttfa_s=ttft,
             total_s=total,
             tokens_per_sec=output_tokens / total if output_tokens and total else 0.0,
-            raw={"usage": _jsonable(usage)},
+            stop_reason=finish_reason,
+            raw={"usage": _jsonable(usage), "finish_reason": finish_reason},
         )

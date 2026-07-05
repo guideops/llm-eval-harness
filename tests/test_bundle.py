@@ -50,7 +50,7 @@ def test_bundle_cli_prepares_companion_files(tmp_path: Path, monkeypatch) -> Non
     monkeypatch.chdir(tmp_path)
     run_id = asyncio.run(
         run_suite(
-            Path("/root/llm-eval-harness/suites/smoke.yaml"),
+            Path(__file__).resolve().parents[1] / "suites" / "smoke.yaml",
             mock=True,
             run_id="bundle-cli",
             runs_root=Path("runs"),
@@ -61,7 +61,7 @@ def test_bundle_cli_prepares_companion_files(tmp_path: Path, monkeypatch) -> Non
     result = CliRunner().invoke(app, ["bundle", "--run", run_id])
 
     assert result.exit_code == 0
-    assert result.output.strip() == f"runs/{run_id}.zip"
+    assert Path(result.output.strip()) == Path("runs") / f"{run_id}.zip"
     assert (tmp_path / "runs" / run_id / "review.html").exists()
     assert (tmp_path / "runs" / run_id / "transcripts.html").exists()
     assert (tmp_path / "runs" / run_id / "failures.html").exists()

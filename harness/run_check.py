@@ -15,7 +15,7 @@ from harness.transcripts import export_transcripts_html, export_transcripts_mark
 def repair_run_exports(run_id: str, runs_root: Path = Path("runs")) -> dict[str, str]:
     store = RunStore.open_existing(run_id, runs_root)
     store.export_all()
-    report = build_report(run_id, runs_root)
+    report = build_report(run_id, runs_root)  # also writes verdict.json/.md
     brief = build_brief(run_id, runs_root)
     transcripts_md = export_transcripts_markdown(run_id, runs_root)
     transcripts_html = export_transcripts_html(run_id, runs_root)
@@ -26,6 +26,7 @@ def repair_run_exports(run_id: str, runs_root: Path = Path("runs")) -> dict[str,
         "results_json": str(store.root / "results.json"),
         "report": str(report),
         "brief": str(brief),
+        "verdict": str(runs_root / run_id / "verdict.md"),
         "transcripts_md": str(transcripts_md),
         "transcripts_html": str(transcripts_html),
         "failures_md": str(failures_md),

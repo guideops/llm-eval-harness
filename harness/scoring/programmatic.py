@@ -31,10 +31,31 @@ def exact_match(text: str, gold: Any, normalized: bool = True) -> ScoreResult:
     return ScoreResult(float(passed), passed, {"expected": expected, "actual": text.strip()})
 
 
+_NUMBER = r"-?\d+(?:\.\d+)?"
+
+
+def extract_numeric_answer(text: str) -> float:
+    """Prefer an explicit answer tag, then the final non-empty line, then any number.
+
+    Reasoning models emit intermediate numbers; taking the last number anywhere in
+    the text misgrades them.
+    """
+    cleaned = text.replace(",", "")
+    tagged = re.findall(rf"(?:answer|result)\s*(?:is|:|=)?\s*\**\s*({_NUMBER})", cleaned, flags=re.IGNORECASE)
+    if tagged:
+        return float(tagged[-1])
+    lines = [line.strip() for line in cleaned.splitlines() if line.strip()]
+    if lines:
+        last_line = re.findall(_NUMBER, lines[-1])
+        if last_line:
+            return float(last_line[-1])
+    candidates = re.findall(_NUMBER, cleaned)
+    return float(candidates[-1]) if candidates else math.nan
+
+
 def numeric_match(text: str, gold: Any, tolerance: float = 1e-6) -> ScoreResult:
     expected = float(gold)
-    candidates = re.findall(r"-?\d+(?:\.\d+)?", text.replace(",", ""))
-    actual = float(candidates[-1]) if candidates else math.nan
+    actual = extract_numeric_answer(text)
     passed = math.isfinite(actual) and abs(actual - expected) <= tolerance
     return ScoreResult(float(passed), passed, {"expected": expected, "actual": actual})
 
@@ -70,6 +91,33 @@ def constraint_match(text: str, constraints: dict[str, Any]) -> ScoreResult:
     return ScoreResult(float(passed), passed, {"failures": failures})
 
 
+def classification_match(text: str, gold: Any, labels: list[str]) -> ScoreResult:
+    """Extract a predicted label from `labels` and compare to gold.
+
+    Exact normalized match on the whole answer wins; otherwise the last label
+    mentioned in the text is taken as the prediction.
+    """
+    expected = normalize_text(str(gold))
+    normalized = normalize_text(text)
+    predicted: str | None = None
+    normalized_labels = {normalize_text(label): label for label in labels}
+    if normalized in normalized_labels:
+        predicted = normalized_labels[normalized]
+    else:
+        last_pos = -1
+        for key, label in normalized_labels.items():
+            pos = normalized.rfind(key)
+            if pos > last_pos:
+                last_pos = pos
+                predicted = label
+    passed = predicted is not None and normalize_text(predicted) == expected
+    return ScoreResult(
+        float(passed),
+        passed,
+        {"expected": str(gold), "predicted": predicted, "labels": labels},
+    )
+
+
 def score_text(text: str, scorer: str, gold: Any = None, **kwargs: Any) -> ScoreResult:
     if scorer == "exact":
         return exact_match(text, gold)
@@ -81,4 +129,6 @@ def score_text(text: str, scorer: str, gold: Any = None, **kwargs: Any) -> Score
         return json_schema_match(text, kwargs["schema"])
     if scorer == "constraints":
         return constraint_match(text, kwargs.get("constraints", {}))
+    if scorer == "classification":
+        return classification_match(text, gold, kwargs.get("labels", []))
     raise ValueError(f"unknown scorer: {scorer}")

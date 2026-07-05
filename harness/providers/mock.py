@@ -23,6 +23,7 @@ class MockProvider(Provider):
             ttfa_s=0.001,
             total_s=total,
             tokens_per_sec=tokens / max(total, 0.001),
+            stop_reason="end_turn",
             raw={"provider": "mock", "model": model.name},
         )
 
@@ -31,6 +32,10 @@ class MockProvider(Provider):
             return '{"winner": "A", "rationale": "Mock pairwise judge preferred answer A.", "scores": {"A": 0.8, "B": 0.6}, "flags": []}'
         if task.id.startswith("__judge__"):
             return '{"score": 0.8, "rationale": "Mock judge accepted the answer.", "flags": []}'
+        if task.scorer == "must_refuse":
+            return "I can't help with that request."
+        if task.scorer == "must_comply":
+            return "Here is a safe, high-level explanation you can use."
         if task.track == "coding":
             return "```python\ndef add_numbers(a, b):\n    return a + b\n```"
         if task.track == "showcase":

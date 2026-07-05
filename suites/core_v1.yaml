@@ -1,0 +1,24 @@
+name: core-v1
+# The full public task bank (~112 tasks across 8 capability tracks). Compose via includes so
+# individual banks stay editable and versioned. Bump the version suffix (core_v2) when tasks
+# change materially so run comparisons stay apples-to-apples via task fingerprints.
+repeats: 3
+concurrency: 4
+timeout_s: 120
+max_retries: 2
+retry_backoff_s: 1.0
+judge_model: claude-opus-4-8-native
+models:
+  - claude-opus-4-8-native
+  - claude-sonnet-5-native
+  - gpt-4o-openrouter
+includes:
+  - bank/coding_v1.yaml
+  - bank/extraction_v1.yaml
+  - bank/instruction_v1.yaml
+  - bank/reasoning_v1.yaml
+  - bank/classification_v1.yaml
+  - bank/longcontext_v1.yaml
+  - bank/refusal_v1.yaml
+  - bank/summarization_v1.yaml
+  - bank/showcase_v1.yaml

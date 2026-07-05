@@ -482,6 +482,23 @@ def brief(run: str = typer.Option(..., "--run", help="Run id under runs/")) -> N
     typer.echo(path)
 
 
+@app.command()
+def verdict(
+    run: str = typer.Option(..., "--run", help="Run id under runs/"),
+    runs_root: Path = typer.Option(Path("runs"), help="Run output root."),
+    json_output: bool = typer.Option(False, "--json", help="Print verdict JSON."),
+) -> None:
+    from harness.verdict import build_verdict
+
+    data = build_verdict(run, runs_root)
+    if json_output:
+        typer.echo(json.dumps(data, indent=2, default=str))
+        return
+    for bullet in data["narrative"]:
+        typer.echo(f"- {bullet}")
+    typer.echo(str(runs_root / run / "verdict.md"))
+
+
 @app.command("run-check")
 def run_check_command(
     run: str = typer.Option(..., "--run", help="Run id under runs/"),

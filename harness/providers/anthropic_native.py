@@ -32,6 +32,10 @@ class AnthropicNativeProvider(Provider):
             "thinking": {"type": "adaptive"},
             "messages": [{"role": "user", "content": _message_content(task)}],
         }
+        if task.system:
+            kwargs["system"] = task.system
+        if model.temperature is not None:
+            kwargs["temperature"] = model.temperature
         if model.effort:
             kwargs["output_config"] = {"effort": model.effort}
         try:
@@ -66,6 +70,8 @@ class AnthropicNativeProvider(Provider):
             ttfa_s=ttfa,
             total_s=total,
             tokens_per_sec=output_tokens / total if output_tokens and total else 0.0,
+            stop_reason=getattr(final, "stop_reason", None),
+            refused=getattr(final, "stop_reason", None) == "refusal",
             raw={
                 "usage": usage.model_dump() if hasattr(usage, "model_dump") else str(usage),
                 "cache_creation_input_tokens": cache_created,

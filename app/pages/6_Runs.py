@@ -31,6 +31,33 @@ metric_cols[1].metric("Passed delta", f"{delta['passed']:+d}")
 metric_cols[2].metric("Cost delta", f"${delta['total_cost']:+.6f}")
 metric_cols[3].metric("Rows delta", f"{delta['rows']:+d}")
 
+mismatches = data.get("fingerprint_mismatches", [])
+if mismatches:
+    st.error(
+        f"{len(mismatches)} task(s) changed prompt/scorer between runs — deltas on those rows compare "
+        "different questions."
+    )
+    st.dataframe(mismatches, width="stretch", hide_index=True)
+
+deltas = data.get("model_deltas", [])
+if deltas:
+    st.subheader("Per-Model Significance")
+    st.caption("Bootstrap 95% CI on candidate minus baseline mean score. Deltas whose CI includes zero are within noise.")
+    st.dataframe(
+        [
+            {
+                "model_name": row["model_name"],
+                "delta": f"{row['delta']:+.3f}",
+                "ci": f"[{row['ci_low']:+.3f}, {row['ci_high']:+.3f}]",
+                "n": f"{row['n_base']}→{row['n_candidate']}",
+                "verdict": "significant" if row["significant"] else "within noise",
+            }
+            for row in deltas
+        ],
+        width="stretch",
+        hide_index=True,
+    )
+
 if st.button("Export comparison", type="primary"):
     paths = prepare_run_comparison(base, candidate)
     st.success(f"Wrote {paths['json']} and {paths['csv']}")

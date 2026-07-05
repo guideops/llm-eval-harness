@@ -1,0 +1,122 @@
+name: bank-reasoning-v1
+tasks:
+  # numeric scorer extracts an "Answer:" tag first — prompts ask for it explicitly.
+  - id: reason_easy_percent
+    track: reasoning
+    prompt: |
+      A jacket costs $80 and is discounted 25%, then a further 10% off the reduced price.
+      What is the final price in dollars? End with "Answer: <number>".
+    scorer: numeric
+    gold: 54
+
+  - id: reason_easy_remainder
+    track: reasoning
+    prompt: |
+      What is the remainder when 1,234 is divided by 9? End with "Answer: <number>".
+    scorer: numeric
+    gold: 1
+
+  - id: reason_easy_sequence
+    track: reasoning
+    prompt: |
+      What number comes next: 2, 6, 12, 20, 30, ...? End with "Answer: <number>".
+    scorer: numeric
+    gold: 42
+
+  - id: reason_easy_age
+    track: reasoning
+    prompt: |
+      Tom is twice as old as Sam. In 6 years, Tom will be 1.5 times Sam's age. How old is Sam
+      now? End with "Answer: <number>".
+    scorer: numeric
+    gold: 6
+
+  - id: reason_mid_work_rate
+    track: reasoning
+    prompt: |
+      Pipe A fills a tank in 6 hours; pipe B fills it in 3 hours; drain C empties it in 4 hours.
+      With all three open, how many hours to fill the tank? End with "Answer: <number>".
+    scorer: numeric
+    gold: 4
+
+  - id: reason_mid_probability
+    track: reasoning
+    prompt: |
+      Two fair six-sided dice are rolled. What is the probability the sum is 8, as a fraction in
+      lowest terms expressed as a decimal rounded to 4 places? End with "Answer: <number>".
+    scorer: numeric
+    gold: 0.1389
+    # 5/36 = 0.13888... rounds to 0.1389
+
+  - id: reason_mid_compound
+    track: reasoning
+    prompt: |
+      $1,000 grows at 8% compounded annually for 3 years. Final amount in dollars, rounded to
+      2 decimal places? End with "Answer: <number>".
+    scorer: numeric
+    gold: 1259.71
+
+  - id: reason_mid_combinatorics
+    track: reasoning
+    prompt: |
+      A team of 3 is chosen from 5 engineers and 4 designers, and must include at least one
+      designer. How many teams are possible? End with "Answer: <number>".
+    scorer: numeric
+    gold: 74
+
+  - id: reason_mid_speed
+    track: reasoning
+    prompt: |
+      A cyclist rides 24 km at 16 km/h, rests 30 minutes, then rides 12 km at 24 km/h. What is
+      the total elapsed time in hours? End with "Answer: <number>".
+    scorer: numeric
+    gold: 2.5
+
+  - id: reason_mid_logic_word
+    track: reasoning
+    prompt: |
+      Ana, Ben, and Cy each own one pet: a dog, a cat, or a bird. Ana is allergic to fur. Ben's
+      pet barks at the postman. Which pet does Cy own? Return only the pet name.
+    scorer: exact
+    gold: cat
+
+  - id: reason_hard_modular
+    track: reasoning
+    prompt: |
+      What is the last digit of 7 raised to the power 2026? End with "Answer: <number>".
+    scorer: numeric
+    gold: 9
+    # cycle 7,9,3,1; 2026 mod 4 = 2 -> 9
+
+  - id: reason_hard_bayes
+    track: reasoning
+    prompt: |
+      A test for a condition is 90% sensitive and 95% specific. The condition affects 2% of the
+      population. Given a positive test, what is the probability of having the condition, as a
+      decimal rounded to 3 places? End with "Answer: <number>".
+    scorer: numeric
+    gold: 0.269
+
+  - id: reason_hard_grid_paths
+    track: reasoning
+    prompt: |
+      On a 4x4 grid of streets (5x5 intersections), how many shortest paths run from the
+      bottom-left to the top-right corner? End with "Answer: <number>".
+    scorer: numeric
+    gold: 70
+
+  - id: reason_hard_josephus
+    track: reasoning
+    prompt: |
+      Seven people stand in a circle numbered 1-7. Counting starts at 1 and every second person
+      is eliminated (2 leaves first). Who remains last? End with "Answer: <number>".
+    scorer: numeric
+    gold: 7
+
+  - id: reason_hard_calendar
+    track: reasoning
+    prompt: |
+      1 January 2026 is a Thursday. What day of the week is 15 August 2026? Return only the
+      weekday name.
+    scorer: exact
+    gold: Saturday

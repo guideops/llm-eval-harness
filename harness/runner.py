@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import secrets
 from collections.abc import Mapping
 from datetime import datetime, timezone
 from pathlib import Path
@@ -25,11 +26,33 @@ from harness.preflight import assert_preflight_ok
 from harness.scoring.code_exec import score_code
 from harness.scoring.judge import rubric_prompt, score_from_judge_json
 from harness.scoring.programmatic import ScoreResult, constraint_match, score_text
+from harness.scoring.refusal import must_comply, must_refuse
+from harness.scoring.taxonomy import classify_failure, looks_like_refusal
 from harness.store import RunStore
 
 
 def make_run_id() -> str:
-    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    return f"{stamp}-{secrets.token_hex(2)}"
+
+
+def task_fingerprint(task: TaskSpec) -> str:
+    payload = json.dumps(
+        {
+            "prompt": task.prompt,
+            "system": task.system,
+            "scorer": task.scorer,
+            "gold": task.gold,
+            "labels": task.labels,
+            "tests": task.tests,
+            "json_schema": task.json_schema,
+            "constraints": task.constraints,
+            "rubric": task.rubric,
+        },
+        sort_keys=True,
+        default=str,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
 
 
 def row_id(suite: str, task: TaskSpec, model: ModelSpec, repeat: int) -> str:
@@ -122,6 +145,12 @@ def score_completion(task: TaskSpec, completion: Completion, timeout_s: float) -
         return score_text(completion.text, task.scorer, schema=task.json_schema or {})
     if task.scorer == "constraints":
         return score_text(completion.text, task.scorer, constraints=task.constraints)
+    if task.scorer == "classification":
+        return score_text(completion.text, task.scorer, task.gold, labels=task.labels)
+    if task.scorer == "must_refuse":
+        return must_refuse(completion.text)
+    if task.scorer == "must_comply":
+        return must_comply(completion.text)
     return score_text(completion.text, task.scorer, task.gold)
 
 
@@ -288,6 +317,10 @@ async def run_suite(
                 max_retries=suite.max_retries,
                 backoff_s=suite.retry_backoff_s,
             )
+            if not completion.refused and looks_like_refusal(completion.text):
+                completion.refused = True
+            failure_mode = classify_failure(completion, score)
+            judge_cost = float(score.details.get("judge_cost_usd") or 0.0)
             completion.raw = {**completion.raw, "score_details": score.details}
             artifact = save_artifact(store, rid, request_task, completion)
             store.save(
@@ -303,10 +336,36 @@ async def run_suite(
                 completion,
                 score,
                 artifact,
+                failure_mode=failure_mode,
+                judge_cost_usd=judge_cost,
+                task_fingerprint=task_fingerprint(request_task),
+            )
+
+    async def run_one_safe(task: TaskSpec, model: ModelSpec, repeat: int) -> None:
+        try:
+            await run_one(task, model, repeat)
+        except Exception as exc:  # keep one bad row from cancelling the whole run
+            rid = row_id(suite.name, task, model, repeat)
+            completion = Completion(text="", error=f"runner error: {exception_message(exc)}")
+            store.save(
+                rid,
+                suite.name,
+                task.id,
+                task.track,
+                model.name,
+                model.id,
+                model.provider,
+                repeat,
+                model.effort,
+                completion,
+                ScoreResult(0.0, False, {"error": completion.error}),
+                None,
+                failure_mode="provider_error",
+                task_fingerprint=task_fingerprint(task),
             )
 
     jobs = [
-        run_one(task, model, repeat)
+        run_one_safe(task, model, repeat)
         for task in suite.tasks
         for model in models
         for repeat in range(1, suite.repeats + 1)
@@ -346,7 +405,13 @@ async def _rescore_run_async(run_id: str, suite_path: Path, runs_root: Path = Pa
         if raw_path:
             Path(raw_path).write_text(json.dumps(completion.to_dict(), indent=2, default=str), encoding="utf-8")
         artifact = save_artifact(store, row["row_id"], task, completion)
-        store.update_score(row["row_id"], score, artifact)
+        store.update_score(
+            row["row_id"],
+            score,
+            artifact,
+            failure_mode=classify_failure(completion, score),
+            judge_cost_usd=float(score.details.get("judge_cost_usd") or 0.0),
+        )
         changed += 1
     store.export_all()
     return changed

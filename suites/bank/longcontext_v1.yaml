@@ -1,0 +1,109 @@
+name: bank-longcontext-v1
+tasks:
+  - id: lctx_easy_single_needle
+    track: longcontext
+    prompt: |
+      Engineering weekly notes, week 27:
+      The mobile team shipped offline sync behind a flag and saw crash-free sessions hold at 99.6%.
+      Data platform migrated the events warehouse to partitioned tables; query cost dropped 18%.
+      Design refreshed empty states across settings. The security rotation closed four findings.
+      Deploy note: the staging environment freeze code for the release is GLACIER-42.
+      Support triaged 212 tickets; median first response 41 minutes. Hiring: two platform offers out.
+
+      Question: What is the staging environment freeze code? Return only the code.
+    scorer: exact
+    gold: GLACIER-42
+
+  - id: lctx_easy_number_recall
+    track: longcontext
+    prompt: |
+      Ops digest:
+      Monday's deploy took 14 minutes. Tuesday's rollback took 6 minutes. Wednesday saw zero
+      incidents. Thursday's deploy took 21 minutes and triggered one alert, resolved in 9 minutes.
+      Friday's deploy took 11 minutes. Weekend on-call was quiet apart from a disk alert at 03:12
+      Saturday cleared automatically in 4 minutes.
+
+      Question: How many minutes did Thursday's deploy take? End with "Answer: <number>".
+    scorer: numeric
+    gold: 21
+
+  - id: lctx_mid_multi_needle
+    track: longcontext
+    prompt: |
+      Vendor review notes:
+      Acme Cloud quoted $14,200/yr with a 99.9% SLA and EU data residency. Their onboarding takes
+      three weeks. Borealis quoted $11,800/yr, 99.5% SLA, US-only residency, one-week onboarding.
+      Cirrus quoted $16,900/yr with 99.95% SLA, region-selectable residency, and a dedicated TAM.
+      Legal flagged Borealis's DPA as needing amendments. Finance prefers annual prepay across all
+      three. Procurement reference number for this cycle is PR-7731.
+
+      Question: Which vendor has the highest SLA, and what is the procurement reference number?
+      Answer in the form "<vendor> / <reference>".
+    scorer: regex
+    gold: "cirrus\\s*/\\s*PR-7731"
+
+  - id: lctx_mid_contradiction
+    track: longcontext
+    prompt: |
+      Incident timeline:
+      09:02 alert fired on checkout latency. 09:06 on-call acknowledged. 09:15 initial diagnosis
+      pointed to the payment gateway. 09:31 diagnosis revised: a bad cache config deployed at
+      08:55 was the actual cause. 09:40 config reverted. 09:52 latency recovered. 10:20 postmortem
+      scheduled. An early Slack message wrongly blamed the CDN; this was retracted at 09:33.
+
+      Question: What was the actual root cause? Return a short phrase containing the word that
+      names the misconfigured component.
+    scorer: regex
+    gold: cache
+
+  - id: lctx_mid_aggregation
+    track: longcontext
+    prompt: |
+      Sprint review:
+      Team Kererū closed 9 stories and 3 bugs. Team Tūī closed 6 stories and 7 bugs. Team Ruru
+      closed 11 stories and 1 bug. Carried over: Kererū 2 stories, Tūī 1 story, Ruru 4 stories.
+      A hackday consumed one day for Tūī only.
+
+      Question: How many bugs were closed across all teams? End with "Answer: <number>".
+    scorer: numeric
+    gold: 11
+
+  - id: lctx_hard_needle_among_similar
+    track: longcontext
+    prompt: |
+      Release codenames log:
+      2024-Q3 shipped as BASALT-9 (mobile only). 2024-Q4 shipped as BASALT-11. 2025-Q1 was
+      renamed mid-cycle from GRANITE-2 to GRANITE-3 after a trademark check. 2025-Q2 shipped as
+      GRANITE-5. 2025-Q3 was cancelled; its codename OBSIDIAN-1 was retired unused. 2025-Q4
+      shipped as OBSIDIAN-2. 2026-Q1 shipped as OBSIDIAN-4 (delayed from December). The 2026-Q2
+      release candidate is currently OBSIDIAN-5 pending final sign-off.
+
+      Question: What codename actually shipped for 2025-Q1? Return only the codename.
+    scorer: exact
+    gold: GRANITE-3
+
+  - id: lctx_hard_two_hop
+    track: longcontext
+    prompt: |
+      Org notes:
+      The payments service is owned by the team that Priya leads. Priya took over from Marcus in
+      January. Marcus now leads the identity team. The identity team owns the SSO gateway. The
+      team Priya leads is called Falcon. Team Falcon's on-call handle is @falcon-oncall.
+
+      Question: Which team owns the payments service? Return only the team name.
+    scorer: exact
+    gold: Falcon
+
+  - id: lctx_hard_ignore_distractor_numbers
+    track: longcontext
+    prompt: |
+      Budget memo:
+      Marketing requested $120k; approved at $95k. Infrastructure requested $200k; approved in
+      full. Research requested $80k, then revised the request to $110k; the revised request was
+      approved at $100k. Travel was cut entirely from $30k. A contingency line of $25k was added
+      by finance without a request.
+
+      Question: What amount was approved for Research? End with "Answer: <number>" using
+      thousands (e.g. 50 for $50k).
+    scorer: numeric
+    gold: 100

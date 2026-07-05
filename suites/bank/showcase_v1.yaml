@@ -1,0 +1,92 @@
+name: bank-showcase-v1
+# Visual/interactive artifacts for side-by-side video comparison. Programmatic scorer only checks
+# the artifact is a self-contained HTML document of reasonable size; QUALITY is judged pairwise
+# (harness.cli pairwise) on the rendered output, which is the point of these tasks.
+tasks:
+  - id: show_pricing_table
+    track: showcase
+    prompt: |
+      Build a single self-contained HTML file for a three-tier SaaS pricing table (Starter, Pro,
+      Enterprise) with a highlighted recommended plan, feature checkmarks, and polished modern CSS.
+      Inline all CSS. Return only HTML.
+    scorer: constraints
+    constraints:
+      contains: ["<html", "</html>", "<style"]
+      min_chars: 600
+
+  - id: show_metrics_dashboard
+    track: showcase
+    prompt: |
+      Build a single self-contained HTML file: a compact analytics dashboard with four KPI cards
+      and one bar chart drawn in pure CSS or inline SVG (no external libraries). Clean typography,
+      responsive grid. Return only HTML.
+    scorer: constraints
+    constraints:
+      contains: ["<html", "</html>", "<style"]
+      min_chars: 600
+
+  - id: show_landing_hero
+    track: showcase
+    prompt: |
+      Build a single self-contained HTML file: a product landing-page hero section with headline,
+      subhead, primary and secondary buttons, and a subtle gradient background. Inline CSS only.
+      Return only HTML.
+    scorer: constraints
+    constraints:
+      contains: ["<html", "</html>", "<style"]
+      min_chars: 500
+
+  - id: show_interactive_counter
+    track: showcase
+    prompt: |
+      Build a single self-contained HTML file with an interactive tip calculator: bill amount
+      input, tip percentage buttons (10/15/20/custom), and a live-updating total. Use inline
+      vanilla JavaScript and inline CSS. Return only HTML.
+    scorer: constraints
+    constraints:
+      contains: ["<html", "</html>", "<script"]
+      min_chars: 600
+
+  - id: show_data_table_sortable
+    track: showcase
+    prompt: |
+      Build a single self-contained HTML file: a sortable data table of five sample products
+      (name, price, rating). Clicking a column header sorts by it. Inline vanilla JS and CSS,
+      no libraries. Return only HTML.
+    scorer: constraints
+    constraints:
+      contains: ["<html", "</html>", "<script"]
+      min_chars: 600
+
+  - id: show_timeline_svg
+    track: showcase
+    prompt: |
+      Build a single self-contained HTML file: a horizontal product roadmap timeline with four
+      milestones rendered as inline SVG, each with a label and date. Tasteful colors and spacing.
+      Return only HTML.
+    scorer: constraints
+    constraints:
+      contains: ["<html", "</html>", "<svg"]
+      min_chars: 500
+
+  - id: show_login_card
+    track: showcase
+    prompt: |
+      Build a single self-contained HTML file: a centered sign-in card with email and password
+      fields, a primary button, a "forgot password" link, and a subtle drop shadow. Inline CSS.
+      Accessible labels. Return only HTML.
+    scorer: constraints
+    constraints:
+      contains: ["<html", "</html>", "<style", "label"]
+      min_chars: 500
+
+  - id: show_error_state
+    track: showcase
+    prompt: |
+      Build a single self-contained HTML file: a friendly 404 error page with an illustration
+      drawn in inline SVG, a headline, a short message, and a "go home" button. Inline CSS.
+      Return only HTML.
+    scorer: constraints
+    constraints:
+      contains: ["<html", "</html>", "<svg"]
+      min_chars: 500

@@ -1,0 +1,190 @@
+name: bank-coding-v1
+tasks:
+  # --- easy ---
+  - id: code_easy_reverse_string
+    track: coding
+    prompt: |
+      Write Python code defining reverse_string(s) that returns the string reversed.
+      Return only the code.
+    tests:
+      - assert reverse_string("abc") == "cba"
+      - assert reverse_string("") == ""
+      - assert reverse_string("racecar") == "racecar"
+
+  - id: code_easy_sum_even
+    track: coding
+    prompt: |
+      Write Python code defining sum_even(nums) that returns the sum of even integers in a list.
+      Return only the code.
+    tests:
+      - assert sum_even([1, 2, 3, 4]) == 6
+      - assert sum_even([]) == 0
+      - assert sum_even([-2, -3]) == -2
+
+  - id: code_easy_fizzbuzz_list
+    track: coding
+    prompt: |
+      Write Python code defining fizzbuzz(n) returning a list from 1..n where multiples of 3 are
+      "Fizz", multiples of 5 are "Buzz", multiples of both are "FizzBuzz", and other values are
+      the integer itself. Return only the code.
+    tests:
+      - 'assert fizzbuzz(5) == [1, 2, "Fizz", 4, "Buzz"]'
+      - 'assert fizzbuzz(15)[14] == "FizzBuzz"'
+      - 'assert fizzbuzz(1) == [1]'
+
+  - id: code_easy_count_vowels
+    track: coding
+    prompt: |
+      Write Python code defining count_vowels(s) counting a, e, i, o, u case-insensitively.
+      Return only the code.
+    tests:
+      - assert count_vowels("Hello World") == 3
+      - assert count_vowels("xyz") == 0
+      - assert count_vowels("AEIOU") == 5
+
+  - id: code_easy_second_largest
+    track: coding
+    prompt: |
+      Write Python code defining second_largest(nums) returning the second largest distinct value,
+      or None if fewer than two distinct values exist. Return only the code.
+    tests:
+      - 'assert second_largest([3, 1, 4, 1, 5]) == 4'
+      - 'assert second_largest([7, 7, 7]) is None'
+      - 'assert second_largest([2, 9]) == 2'
+
+  # --- medium ---
+  - id: code_mid_is_anagram
+    track: coding
+    prompt: |
+      Write Python code defining is_anagram(a, b) that ignores case and spaces.
+      Return only the code.
+    tests:
+      - assert is_anagram("Listen", "Silent") is True
+      - assert is_anagram("Dormitory", "Dirty Room") is True
+      - assert is_anagram("hello", "world") is False
+
+  - id: code_mid_balanced_brackets
+    track: coding
+    prompt: |
+      Write Python code defining balanced(s) checking that (), [], {} are balanced and properly
+      nested; ignore other characters. Return only the code.
+    tests:
+      - 'assert balanced("a(b[c]{d})") is True'
+      - 'assert balanced("([)]") is False'
+      - 'assert balanced("(((") is False'
+      - 'assert balanced("") is True'
+
+  - id: code_mid_merge_intervals
+    track: coding
+    prompt: |
+      Write Python code defining merge_intervals(intervals) that merges overlapping [start, end]
+      pairs and returns them sorted by start. Touching intervals like [1,2] and [2,3] merge.
+      Return only the code.
+    tests:
+      - 'assert merge_intervals([[1, 3], [2, 6], [8, 10]]) == [[1, 6], [8, 10]]'
+      - 'assert merge_intervals([[1, 2], [2, 3]]) == [[1, 3]]'
+      - 'assert merge_intervals([]) == []'
+
+  - id: code_mid_rle_encode
+    track: coding
+    prompt: |
+      Write Python code defining rle(s) run-length encoding a string: "aaabcc" -> "a3b1c2".
+      Return only the code.
+    tests:
+      - 'assert rle("aaabcc") == "a3b1c2"'
+      - 'assert rle("") == ""'
+      - 'assert rle("abc") == "a1b1c1"'
+
+  - id: code_mid_roman_to_int
+    track: coding
+    prompt: |
+      Write Python code defining roman_to_int(s) converting Roman numerals to integers, handling
+      subtractive forms like IV and CM. Return only the code.
+    tests:
+      - 'assert roman_to_int("XIV") == 14'
+      - 'assert roman_to_int("MCMXCIV") == 1994'
+      - 'assert roman_to_int("III") == 3'
+
+  - id: code_mid_flatten
+    track: coding
+    prompt: |
+      Write Python code defining flatten(items) that flattens arbitrarily nested lists into one
+      flat list, preserving order. Return only the code.
+    tests:
+      - 'assert flatten([1, [2, [3, [4]]], 5]) == [1, 2, 3, 4, 5]'
+      - 'assert flatten([]) == []'
+      - 'assert flatten([[[]]]) == []'
+
+  - id: code_mid_group_words
+    track: coding
+    prompt: |
+      Write Python code defining group_words(words) returning a dict mapping each lowercase first
+      letter to a sorted list of the words starting with it (case-insensitive grouping, original
+      casing preserved). Return only the code.
+    tests:
+      - 'assert group_words(["apple", "Avocado", "banana"]) == {"a": ["Avocado", "apple"], "b": ["banana"]}'
+      - 'assert group_words([]) == {}'
+
+  - id: code_mid_parse_query
+    track: coding
+    prompt: |
+      Write Python code defining parse_query(url) that returns the query string of a URL as a dict.
+      Repeated keys keep the last value. No query string means an empty dict. Do not use urllib.
+      Return only the code.
+    tests:
+      - 'assert parse_query("https://x.dev/p?a=1&b=two") == {"a": "1", "b": "two"}'
+      - 'assert parse_query("https://x.dev/p") == {}'
+      - 'assert parse_query("https://x.dev/p?a=1&a=2") == {"a": "2"}'
+
+  # --- hard ---
+  - id: code_hard_lru_cache
+    track: coding
+    prompt: |
+      Write Python code defining a class LRU(capacity) with get(key) and put(key, value) methods.
+      get returns the value or -1 and marks the key most recently used. put evicts the least
+      recently used key when over capacity. Return only the code.
+    tests:
+      - "c = LRU(2); c.put(1, 1); c.put(2, 2); assert c.get(1) == 1"
+      - "c = LRU(2); c.put(1, 1); c.put(2, 2); c.get(1); c.put(3, 3); assert c.get(2) == -1"
+      - "c = LRU(1); c.put(1, 1); c.put(2, 2); assert c.get(1) == -1 and c.get(2) == 2"
+
+  - id: code_hard_topo_sort
+    track: coding
+    prompt: |
+      Write Python code defining topo_sort(edges, n) for a DAG with nodes 0..n-1 and edges as
+      (u, v) meaning u before v. Return any valid topological order as a list, or [] if a cycle
+      exists. Return only the code.
+    tests:
+      - 'order = topo_sort([(0, 1), (1, 2)], 3); assert order.index(0) < order.index(1) < order.index(2)'
+      - 'assert topo_sort([(0, 1), (1, 0)], 2) == []'
+      - 'assert sorted(topo_sort([], 3)) == [0, 1, 2]'
+
+  - id: code_hard_edit_distance
+    track: coding
+    prompt: |
+      Write Python code defining edit_distance(a, b) returning the Levenshtein distance
+      (insertions, deletions, substitutions each cost 1). Return only the code.
+    tests:
+      - assert edit_distance("kitten", "sitting") == 3
+      - assert edit_distance("", "abc") == 3
+      - assert edit_distance("same", "same") == 0
+
+  - id: code_hard_spiral
+    track: coding
+    prompt: |
+      Write Python code defining spiral(matrix) returning the elements of a 2D list in clockwise
+      spiral order starting top-left. Return only the code.
+    tests:
+      - 'assert spiral([[1, 2, 3], [4, 5, 6], [7, 8, 9]]) == [1, 2, 3, 6, 9, 8, 7, 4, 5]'
+      - 'assert spiral([[1, 2], [3, 4]]) == [1, 2, 4, 3]'
+      - 'assert spiral([]) == []'
+
+  - id: code_hard_sliding_max
+    track: coding
+    prompt: |
+      Write Python code defining sliding_max(nums, k) returning the maximum of each contiguous
+      window of size k, in O(n) using a deque. Return only the code.
+    tests:
+      - 'assert sliding_max([1, 3, -1, -3, 5, 3, 6, 7], 3) == [3, 3, 5, 5, 6, 7]'
+      - 'assert sliding_max([9], 1) == [9]'
+      - 'assert sliding_max([4, 2], 2) == [4]'

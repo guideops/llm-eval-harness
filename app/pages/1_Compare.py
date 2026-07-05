@@ -71,6 +71,29 @@ if capability_rows:
     st.bar_chart(capability_rows, x="track", y="avg_score", color="model", height=360)
     st.dataframe(capability_rows, width="stretch", hide_index=True)
 
+classification = data.get("classification") or {}
+if classification:
+    st.subheader("Classification Metrics")
+    summary_rows = [
+        {
+            "model": model,
+            "accuracy": report["accuracy"],
+            "macro_f1": report["macro_f1"],
+            "n": report["total"],
+        }
+        for model, report in classification.items()
+    ]
+    st.dataframe(summary_rows, width="stretch", hide_index=True)
+    picked = st.selectbox("Confusion matrix", sorted(classification))
+    report = classification[picked]
+    labels = report["labels"]
+    matrix = [
+        {"expected": expected, **{label: report["confusion"].get(expected, {}).get(label, 0) for label in labels}}
+        for expected in labels
+    ]
+    st.dataframe(matrix, width="stretch", hide_index=True)
+    st.dataframe(report["per_class"], width="stretch", hide_index=True)
+
 reference = cached_reference(run_id)
 if reference:
     st.subheader("Artificial Analysis Reference")

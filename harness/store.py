@@ -36,11 +36,22 @@ create table if not exists results (
   total_s real,
   tokens_per_sec real,
   refused integer,
+  stop_reason text,
+  failure_mode text,
+  judge_cost_usd real,
+  task_fingerprint text,
   error text,
   raw_path text,
   artifact_path text
 );
 """
+
+MIGRATION_COLUMNS = {
+    "stop_reason": "text",
+    "failure_mode": "text",
+    "judge_cost_usd": "real",
+    "task_fingerprint": "text",
+}
 
 
 class RunStore:
@@ -53,7 +64,14 @@ class RunStore:
         self.db_path = self.root / "results.sqlite"
         self.conn = sqlite3.connect(self.db_path)
         self.conn.execute(SCHEMA)
+        self._migrate()
         self.conn.commit()
+
+    def _migrate(self) -> None:
+        existing = {row[1] for row in self.conn.execute("pragma table_info(results)").fetchall()}
+        for column, column_type in MIGRATION_COLUMNS.items():
+            if column not in existing:
+                self.conn.execute(f"alter table results add column {column} {column_type}")
 
     @classmethod
     def open_existing(cls, run_id: str, root: Path = Path("runs")) -> "RunStore":
@@ -77,43 +95,49 @@ class RunStore:
         completion: Completion,
         score: ScoreResult,
         artifact_path: str | None = None,
+        failure_mode: str | None = None,
+        judge_cost_usd: float = 0.0,
+        task_fingerprint: str | None = None,
     ) -> None:
         raw_path = self.root / "raw" / f"{row_id}.json"
         raw_path.write_text(json.dumps(completion.to_dict(), indent=2, default=str), encoding="utf-8")
+        columns = {
+            "row_id": row_id,
+            "run_id": self.run_id,
+            "suite": suite,
+            "task_id": task_id,
+            "track": track,
+            "model_name": model_name,
+            "model_id": model_id,
+            "provider": provider,
+            "repeat": repeat,
+            "effort": effort,
+            "score": score.score,
+            "passed": int(score.passed),
+            "text": completion.text,
+            "input_tokens": completion.input_tokens,
+            "output_tokens": completion.output_tokens,
+            "reasoning_tokens": completion.reasoning_tokens,
+            "cached_tokens": completion.cached_tokens,
+            "cost_usd": completion.cost_usd,
+            "ttft_s": completion.ttft_s,
+            "ttfa_s": completion.ttfa_s,
+            "total_s": completion.total_s,
+            "tokens_per_sec": completion.tokens_per_sec,
+            "refused": int(completion.refused),
+            "stop_reason": completion.stop_reason,
+            "failure_mode": failure_mode,
+            "judge_cost_usd": judge_cost_usd,
+            "task_fingerprint": task_fingerprint,
+            "error": completion.error,
+            "raw_path": str(raw_path),
+            "artifact_path": artifact_path,
+        }
+        names = ", ".join(f'"{name}"' for name in columns)
+        placeholders = ", ".join("?" for _ in columns)
         self.conn.execute(
-            """
-            insert or replace into results values (
-              ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-            )
-            """,
-            (
-                row_id,
-                self.run_id,
-                suite,
-                task_id,
-                track,
-                model_name,
-                model_id,
-                provider,
-                repeat,
-                effort,
-                score.score,
-                int(score.passed),
-                completion.text,
-                completion.input_tokens,
-                completion.output_tokens,
-                completion.reasoning_tokens,
-                completion.cached_tokens,
-                completion.cost_usd,
-                completion.ttft_s,
-                completion.ttfa_s,
-                completion.total_s,
-                completion.tokens_per_sec,
-                int(completion.refused),
-                completion.error,
-                str(raw_path),
-                artifact_path,
-            ),
+            f"insert or replace into results ({names}) values ({placeholders})",
+            tuple(columns.values()),
         )
         self.conn.commit()
 
@@ -122,10 +146,19 @@ class RunStore:
         names = [d[0] for d in cur.description]
         return [dict(zip(names, row)) for row in cur.fetchall()]
 
-    def update_score(self, row_id: str, score: ScoreResult, artifact_path: str | None = None) -> None:
+    def update_score(
+        self,
+        row_id: str,
+        score: ScoreResult,
+        artifact_path: str | None = None,
+        failure_mode: str | None = None,
+        judge_cost_usd: float | None = None,
+    ) -> None:
         self.conn.execute(
-            "update results set score = ?, passed = ?, artifact_path = coalesce(?, artifact_path) where row_id = ?",
-            (score.score, int(score.passed), artifact_path, row_id),
+            "update results set score = ?, passed = ?, artifact_path = coalesce(?, artifact_path), "
+            "failure_mode = coalesce(?, failure_mode), judge_cost_usd = coalesce(?, judge_cost_usd) "
+            "where row_id = ?",
+            (score.score, int(score.passed), artifact_path, failure_mode, judge_cost_usd, row_id),
         )
         self.conn.commit()
 
@@ -146,6 +179,7 @@ class RunStore:
             total_s=float(row.get("total_s") or 0.0),
             tokens_per_sec=float(row.get("tokens_per_sec") or 0.0),
             refused=bool(row.get("refused")),
+            stop_reason=row.get("stop_reason"),
             error=row.get("error"),
         )
 

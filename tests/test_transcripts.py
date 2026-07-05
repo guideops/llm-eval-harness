@@ -36,7 +36,7 @@ def test_transcripts_export_cli_html(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
     run_id = asyncio.run(
         run_suite(
-            Path("/root/llm-eval-harness/suites/smoke.yaml"),
+            Path(__file__).resolve().parents[1] / "suites" / "smoke.yaml",
             mock=True,
             run_id="transcripts-cli",
             runs_root=Path("runs"),
@@ -47,5 +47,5 @@ def test_transcripts_export_cli_html(tmp_path: Path, monkeypatch) -> None:
     result = CliRunner().invoke(app, ["transcripts-export", "--run", run_id, "--html"])
 
     assert result.exit_code == 0
-    assert result.output.strip() == f"runs/{run_id}/transcripts.html"
+    assert Path(result.output.strip()) == Path("runs") / run_id / "transcripts.html"
     assert (tmp_path / "runs" / run_id / "transcripts.html").exists()

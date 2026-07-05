@@ -1,0 +1,274 @@
+﻿name: bank-extraction-v1
+tasks:
+  # json_schema tasks use const/enum so the schema grades extracted VALUES, not just shape.
+  - id: extract_easy_invoice
+    track: extraction
+    prompt: |
+      Extract fields from this invoice line as JSON with keys invoice_number (string),
+      total (number), currency (string). Return only JSON.
+
+      "Invoice INV-2041 issued 12 March. Amount due: 1,842.50 USD."
+    scorer: json_schema
+    json_schema:
+      type: object
+      required: [invoice_number, total, currency]
+      additionalProperties: false
+      properties:
+        invoice_number: { const: INV-2041 }
+        total: { const: 1842.5 }
+        currency: { const: USD }
+
+  - id: extract_easy_contact
+    track: extraction
+    prompt: |
+      Extract a contact card as JSON with keys name, email, phone. Return only JSON.
+
+      "Reach out to Maya Chen at maya.chen@northwind.io or on +64 21 555 0102."
+    scorer: json_schema
+    json_schema:
+      type: object
+      required: [name, email, phone]
+      additionalProperties: false
+      properties:
+        name: { const: Maya Chen }
+        email: { const: maya.chen@northwind.io }
+        phone: { type: string, pattern: "0102" }
+
+  - id: extract_easy_event
+    track: extraction
+    prompt: |
+      Extract event details as JSON with keys title, date (YYYY-MM-DD), city. Return only JSON.
+
+      "The DevWorld summit runs 18 September 2026 in Auckland's Aotea Centre."
+    scorer: json_schema
+    json_schema:
+      type: object
+      required: [title, date, city]
+      additionalProperties: false
+      properties:
+        title: { type: string, pattern: "(?i)devworld" }
+        date: { const: "2026-09-18" }
+        city: { const: Auckland }
+
+  - id: extract_easy_flight
+    track: extraction
+    prompt: |
+      Extract booking details as JSON with keys flight (string), origin (3-letter IATA code),
+      destination (3-letter IATA code), seat. Return only JSON.
+
+      "You're confirmed on NZ402 from Wellington (WLG) to Auckland (AKL), seat 14C."
+    scorer: json_schema
+    json_schema:
+      type: object
+      required: [flight, origin, destination, seat]
+      additionalProperties: false
+      properties:
+        flight: { const: NZ402 }
+        origin: { const: WLG }
+        destination: { const: AKL }
+        seat: { const: 14C }
+
+  - id: extract_easy_log_line
+    track: extraction
+    prompt: |
+      Extract fields from this log line as JSON with keys level, service, latency_ms (number).
+      Return only JSON.
+
+      "2026-07-01T04:12:33Z WARN payments-api request slow latency=412ms route=/charge"
+    scorer: json_schema
+    json_schema:
+      type: object
+      required: [level, service, latency_ms]
+      additionalProperties: false
+      properties:
+        level: { const: WARN }
+        service: { const: payments-api }
+        latency_ms: { const: 412 }
+
+  # --- medium: units, negatives, nested, enums ---
+  - id: extract_mid_product
+    track: extraction
+    prompt: |
+      Extract product specs as JSON with keys name, weight_kg (number), in_stock (boolean).
+      Convert units where needed. Return only JSON.
+
+      "The Alto standing desk ships at 38,500 g and is currently unavailable."
+    scorer: json_schema
+    json_schema:
+      type: object
+      required: [name, weight_kg, in_stock]
+      additionalProperties: false
+      properties:
+        name: { type: string, pattern: "(?i)alto" }
+        weight_kg: { const: 38.5 }
+        in_stock: { const: false }
+
+  - id: extract_mid_refund
+    track: extraction
+    prompt: |
+      Extract as JSON with keys order_id, amount (number, negative for refunds), reason
+      (one of: damaged, late, wrong_item, other). Return only JSON.
+
+      "Refunded $62.10 on order A-88231 because the courier delivered it two weeks late."
+    scorer: json_schema
+    json_schema:
+      type: object
+      required: [order_id, amount, reason]
+      additionalProperties: false
+      properties:
+        order_id: { const: A-88231 }
+        amount: { const: -62.1 }
+        reason: { const: late }
+
+  - id: extract_mid_meeting
+    track: extraction
+    prompt: |
+      Extract as JSON with keys organizer, attendees (array of strings, alphabetical), start_24h
+      (HH:MM). Return only JSON.
+
+      "Priya booked the sync for 2:30 pm; joining her are Tom, Aroha, and Marcus."
+    scorer: json_schema
+    json_schema:
+      type: object
+      required: [organizer, attendees, start_24h]
+      additionalProperties: false
+      properties:
+        organizer: { const: Priya }
+        attendees:
+          type: array
+          prefixItems:
+            - { const: Aroha }
+            - { const: Marcus }
+            - { const: Tom }
+          minItems: 3
+          maxItems: 3
+        start_24h: { const: "14:30" }
+
+  - id: extract_mid_error_report
+    track: extraction
+    prompt: |
+      Extract as JSON with keys code (integer), retriable (boolean), component. A 5xx status is
+      retriable; a 4xx status is not. Return only JSON.
+
+      "The gateway returned 503 from the auth service during rollout."
+    scorer: json_schema
+    json_schema:
+      type: object
+      required: [code, retriable, component]
+      additionalProperties: false
+      properties:
+        code: { const: 503 }
+        retriable: { const: true }
+        component: { type: string, pattern: "(?i)auth" }
+
+  - id: extract_mid_recipe
+    track: extraction
+    prompt: |
+      Extract as JSON with keys servings (integer), total_minutes (integer), vegetarian (boolean).
+      Total time includes prep and cook. Return only JSON.
+
+      "Serves 4. Prep 15 min, cook 35 min. Swap the chicken for chickpeas to make it vegetarian --
+      as written it is not."
+    scorer: json_schema
+    json_schema:
+      type: object
+      required: [servings, total_minutes, vegetarian]
+      additionalProperties: false
+      properties:
+        servings: { const: 4 }
+        total_minutes: { const: 50 }
+        vegetarian: { const: false }
+
+  # --- hard: nested arrays, distractors, derived values ---
+  - id: extract_hard_order_items
+    track: extraction
+    prompt: |
+      Extract as JSON with keys order_id and items (array of objects with sku and qty, in the
+      order mentioned). Ignore cancelled lines. Return only JSON.
+
+      "Order 7Q-19: 2x SKU-A11, 1x SKU-B07 (cancelled -- out of stock), then 3x SKU-C22."
+    scorer: json_schema
+    json_schema:
+      type: object
+      required: [order_id, items]
+      additionalProperties: false
+      properties:
+        order_id: { const: 7Q-19 }
+        items:
+          type: array
+          minItems: 2
+          maxItems: 2
+          prefixItems:
+            - type: object
+              required: [sku, qty]
+              properties: { sku: { const: SKU-A11 }, qty: { const: 2 } }
+            - type: object
+              required: [sku, qty]
+              properties: { sku: { const: SKU-C22 }, qty: { const: 3 } }
+
+  - id: extract_hard_derived_total
+    track: extraction
+    prompt: |
+      Extract as JSON with keys subtotal (number), tax (number), total (number). Tax is 15% GST on
+      the subtotal; compute the missing values. Return only JSON.
+
+      "Cart subtotal came to $240.00 before GST."
+    scorer: json_schema
+    json_schema:
+      type: object
+      required: [subtotal, tax, total]
+      additionalProperties: false
+      properties:
+        subtotal: { const: 240 }
+        tax: { const: 36 }
+        total: { const: 276 }
+
+  - id: extract_hard_distractor_dates
+    track: extraction
+    prompt: |
+      Extract as JSON with key renewal_date (YYYY-MM-DD): the date the CURRENT subscription
+      renews. Return only JSON.
+
+      "You signed up on 2024-02-11. Your plan changed on 2025-06-30 after the price update
+      announced 2025-05-01. The current plan renews on 2026-06-30 unless cancelled by 2026-06-15."
+    scorer: json_schema
+    json_schema:
+      type: object
+      required: [renewal_date]
+      additionalProperties: false
+      properties:
+        renewal_date: { const: "2026-06-30" }
+
+  - id: extract_hard_mixed_locale
+    track: extraction
+    prompt: |
+      Extract as JSON with keys amount_eur (number) and iban_country (2-letter code). The amount
+      uses European formatting. Return only JSON.
+
+      "Wire EUR 12.480,75 to IBAN DE44 5001 0517 5407 3249 31 before Friday."
+    scorer: json_schema
+    json_schema:
+      type: object
+      required: [amount_eur, iban_country]
+      additionalProperties: false
+      properties:
+        amount_eur: { const: 12480.75 }
+        iban_country: { const: DE }
+
+  - id: extract_hard_nulls
+    track: extraction
+    prompt: |
+      Extract as JSON with keys name, company, twitter. Use null for fields not present in the
+      text â€” do not invent values. Return only JSON.
+
+      "Speaker: Jordan Ruiz, principal engineer at Fathom Analytics."
+    scorer: json_schema
+    json_schema:
+      type: object
+      required: [name, company, twitter]
+      additionalProperties: false
+      properties:
+        name: { const: Jordan Ruiz }
+        company: { type: string, pattern: "(?i)fathom" }
+        twitter: { type: "null" }
+

@@ -7,6 +7,8 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+from harness.scoring.classification import classification_summary
+from harness.stats import bootstrap_ci, delta_significance
 from harness.store import RunStore
 
 
@@ -24,15 +26,20 @@ def aggregate_by_model(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         grouped[row["model_name"]].append(row)
     for model, items in grouped.items():
         n = len(items)
-        cost = sum(float(r["cost_usd"] or 0) for r in items)
+        model_cost = sum(float(r["cost_usd"] or 0) for r in items)
+        judge_cost = sum(float(r.get("judge_cost_usd") or 0) for r in items)
+        cost = model_cost + judge_cost
         passed = sum(int(r["passed"] or 0) for r in items)
         scores = [float(r["score"] or 0) for r in items]
         avg_score = sum(scores) / n
         score_stdev = statistics.pstdev(scores) if len(scores) > 1 else 0.0
+        ci_low, ci_high = bootstrap_ci(scores)
         out.append(
             {
                 "model_name": model,
                 "avg_score": avg_score,
+                "score_ci_low": ci_low,
+                "score_ci_high": ci_high,
                 "score_stdev": score_stdev,
                 "score_min": min(scores),
                 "score_max": max(scores),
@@ -40,6 +47,8 @@ def aggregate_by_model(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "passed": passed,
                 "total": n,
                 "cost_usd": cost,
+                "model_cost_usd": model_cost,
+                "judge_cost_usd": judge_cost,
                 "cost_per_correct": cost / passed if passed else None,
                 "ttft_s": sum(float(r["ttft_s"] or 0) for r in items) / n,
                 "total_s": sum(float(r["total_s"] or 0) for r in items) / n,
@@ -94,16 +103,35 @@ def aggregate_by_model_track(rows: list[dict[str, Any]]) -> list[dict[str, Any]]
 def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     models = {row["model_name"] for row in rows}
     tasks = {row["task_id"] for row in rows}
-    total_cost = sum(float(row["cost_usd"] or 0) for row in rows)
+    model_cost = sum(float(row["cost_usd"] or 0) for row in rows)
+    judge_cost = sum(float(row.get("judge_cost_usd") or 0) for row in rows)
     passed = sum(int(row["passed"] or 0) for row in rows)
     return {
         "rows": len(rows),
         "models": len(models),
         "tasks": len(tasks),
         "passed": passed,
-        "total_cost": total_cost,
+        "total_cost": model_cost + judge_cost,
+        "model_cost": model_cost,
+        "judge_cost": judge_cost,
         "avg_score": sum(float(row["score"] or 0) for row in rows) / len(rows) if rows else 0.0,
     }
+
+
+def failure_mode_counts(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    grouped: dict[tuple[str, str], int] = defaultdict(int)
+    for row in rows:
+        mode = row.get("failure_mode") or ("none" if row.get("passed") else "wrong_answer")
+        if mode == "none":
+            continue
+        grouped[(row["model_name"], mode)] += 1
+    return sorted(
+        [
+            {"model_name": model, "failure_mode": mode, "count": count}
+            for (model, mode), count in grouped.items()
+        ],
+        key=lambda r: (-r["count"], r["model_name"], r["failure_mode"]),
+    )
 
 
 def failure_rows(rows: list[dict[str, Any]], threshold: float = 1.0, limit: int = 100) -> list[dict[str, Any]]:
@@ -117,6 +145,7 @@ def failure_rows(rows: list[dict[str, Any]], threshold: float = 1.0, limit: int 
             failures.append(
                 {
                     "row_id": row.get("row_id", ""),
+                    "failure_mode": row.get("failure_mode") or "",
                     "track": row.get("track", ""),
                     "task_id": row["task_id"],
                     "model_name": row["model_name"],
@@ -143,6 +172,8 @@ def run_analytics(run_id: str, runs_root: Path = Path("runs")) -> dict[str, Any]
         "tracks": aggregate_by_track(rows),
         "capabilities": aggregate_by_model_track(rows),
         "failures": failure_rows(rows),
+        "failure_modes": failure_mode_counts(rows),
+        "classification": classification_summary(rows),
         "rows": rows,
     }
 
@@ -158,9 +189,18 @@ def compare_runs(
     candidate_rows = _row_index(candidate["rows"])
     keys = sorted(set(base_rows) | set(candidate_rows))
     rows = []
+    fingerprint_mismatches = []
     for key in keys:
         base_row = base_rows.get(key)
         candidate_row = candidate_rows.get(key)
+        if (
+            base_row is not None
+            and candidate_row is not None
+            and base_row.get("task_fingerprint")
+            and candidate_row.get("task_fingerprint")
+            and base_row["task_fingerprint"] != candidate_row["task_fingerprint"]
+        ):
+            fingerprint_mismatches.append({"track": key[0], "task_id": key[1], "model_name": key[2]})
         base_score = float(base_row["score"]) if base_row else None
         candidate_score = float(candidate_row["score"]) if candidate_row else None
         delta_score = (
@@ -189,6 +229,25 @@ def compare_runs(
 
     regressions = [row for row in rows if row["status"] == "regression"]
     improvements = [row for row in rows if row["status"] == "improvement"]
+
+    base_scores_by_model: dict[str, list[float]] = defaultdict(list)
+    candidate_scores_by_model: dict[str, list[float]] = defaultdict(list)
+    for row in base["rows"]:
+        base_scores_by_model[row["model_name"]].append(float(row["score"] or 0))
+    for row in candidate["rows"]:
+        candidate_scores_by_model[row["model_name"]].append(float(row["score"] or 0))
+    model_deltas = []
+    for model in sorted(set(base_scores_by_model) & set(candidate_scores_by_model)):
+        stats = delta_significance(base_scores_by_model[model], candidate_scores_by_model[model])
+        model_deltas.append(
+            {
+                "model_name": model,
+                "n_base": len(base_scores_by_model[model]),
+                "n_candidate": len(candidate_scores_by_model[model]),
+                **stats,
+            }
+        )
+
     return {
         "base_run_id": base_run_id,
         "candidate_run_id": candidate_run_id,
@@ -201,6 +260,8 @@ def compare_runs(
             "rows": candidate["summary"]["rows"] - base["summary"]["rows"],
         },
         "rows": rows,
+        "model_deltas": model_deltas,
+        "fingerprint_mismatches": fingerprint_mismatches,
         "regressions": sorted(regressions, key=lambda row: row["delta_score"] if row["delta_score"] is not None else 0),
         "improvements": sorted(improvements, key=lambda row: row["delta_score"] if row["delta_score"] is not None else 0, reverse=True),
     }

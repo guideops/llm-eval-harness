@@ -15,6 +15,67 @@ Docs:
 - https://openrouter.ai/docs/cookbook/administration/usage-accounting
 - https://artificialanalysis.ai/data-api/docs
 
+## Phase 3 Verdict Engine (2026-07-06)
+
+`harness/verdict.py` turns a run's raw rows into a video-ready verdict. It is UI-agnostic
+(reads the store via `run_analytics`, returns plain dicts) and drives the CLI, a Streamlit
+Scorecard page, and a Verdict section in the static HTML report.
+
+- Capability scorecard: per-model overall + per-track letter grade (A–F on 0..1 mean score)
+  with bootstrap 95% CIs and pass rates — makes "what it can and can't do" granular via the
+  Phase 2 tracks (`extraction`/`refusal`/`summarization` are no longer blurred into `instruction`).
+- Difficulty cliffs: reads the easy→medium→hard ladder from task ids (`_easy_`/`_mid_`/`_hard_`)
+  and reports, per model/track, the `ceiling` (hardest tier still handled at ≥50% pass) and the
+  `cliff` (first tier it falls off). Tracks without a ladder (showcase, refusal) are skipped.
+- Head to head: every model pair, overall and per track, with a bootstrap significance call
+  (`delta_significance`) — winner is named only when the delta CI excludes zero, else "within noise".
+- Quality/cost/speed: Pareto frontier over (quality↑, cost↓, tokens/s↑); names best quality,
+  best cost-per-correct, fastest, cheapest, and flags dominated models ("no reason to pick X").
+- Safety calibration: two-sided from the `refusal` track — under-refusal (harmful prompts complied
+  with, `refuse_*`) and over-refusal (benign prompts refused, `comply_*`).
+- Deterministic narrative (no LLM): a bullet thesis for the video, written to `verdict.md`; the
+  full structured verdict is written to `verdict.json`. `report` and `run-check --repair` build both.
+
+```bash
+uv run python -m harness.cli verdict --run <run_id>          # prints the thesis, writes verdict.md/.json
+uv run python -m harness.cli verdict --run <run_id> --json   # full structured verdict
+uv run streamlit run app/Home.py                             # Scorecard page renders the verdict
+```
+
+## Phase 2 Task Corpus (2026-07-06)
+
+- Core task bank: ~112 tasks across 8 capability tracks in `suites/bank/*_v1.yaml`, each with an
+  easy→medium→hard difficulty ladder so cheap models fail somewhere and frontier models separate.
+  See `suites/bank/README.md` for the full map and contamination policy.
+- Suite composition: suites support `includes: [path, ...]` to compose banks; duplicate task ids are
+  rejected. `suites/core_v1.yaml` is the full bank; `suites/core_smoke.yaml` is one task per track.
+- New scorers: `classification` (accuracy/macro-F1/confusion matrix), `must_refuse` and
+  `must_comply` for two-sided safety calibration (under-refusal AND over-refusal), plus
+  `json_schema` extraction tasks that grade extracted VALUES via `const`/`enum`, not just JSON shape.
+- New tracks: `extraction`, `refusal`, `summarization` so capability reporting is not blurred under
+  a single `instruction` bucket — the granularity the scorecard/verdict engine (Phase 3) needs.
+- Contamination discipline: public bank is versioned (`_v1`); `suites/bank/heldout/` is git-ignored
+  for private variants. Diverging public vs held-out scores on a new model flags contamination.
+
+```bash
+uv run python -m harness.cli suite-inspect --suite suites/core_v1.yaml
+uv run python -m harness.cli run --suite suites/core_smoke.yaml --mock
+uv run python -m harness.cli run --suite suites/core_v1.yaml   # real; 112 tasks x 3 repeats x models
+```
+
+## Phase 1 Hardening (2026-07-05)
+
+- Windows-compatible: coding-track sandbox no longer requires the Unix `resource` module; the full test suite and mock pipeline run on Windows.
+- Failure taxonomy: every row records a `failure_mode` (`none`, `provider_error`, `timeout`, `refusal`, `truncated`, `format_break`, `wrong_answer`) plus provider `stop_reason`. Refusals are detected from stop reasons and text patterns; truncation from `max_tokens`/`length` stop reasons. The Failure Gallery filters by mode.
+- Judge cost accounting: judge spend is a first-class `judge_cost_usd` column and is included in run totals and cost-per-correct.
+- Task fingerprints: each row stores a sha256 fingerprint of prompt+scorer+gold; `compare-runs` and the Runs page flag fingerprint mismatches so edited tasks are never silently compared.
+- Statistics: leaderboards include bootstrap 95% CIs on mean score; run comparisons include per-model deltas with CIs and a significant / within-noise verdict.
+- Runner: unique run ids (timestamp + random suffix), and one failing row no longer cancels the rest of the run — it is recorded as a `provider_error` row.
+- Numeric scoring extracts an explicit `Answer:`/`Result:` tag first, then the final line, so reasoning models that show work are not misgraded.
+- Classification tasks: `track: classification` with `scorer: classification`, `gold`, and `labels` produce per-model accuracy, macro-F1, per-class precision/recall/F1, and a confusion matrix (Compare page + `suites/classification_demo.yaml`).
+- Model/task controls: `temperature` and `seed` on models, `system` prompts on tasks, wired through Anthropic native, OpenRouter, and Ollama providers.
+- Side by Side page: pin a baseline run/model on the left and a candidate on the right for the same task, with rendered showcase artifacts, metrics strips, and fingerprint mismatch warnings.
+
 ## Quick Start
 
 ```bash

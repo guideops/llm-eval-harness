@@ -1,0 +1,164 @@
+name: bank-classification-v1
+tasks:
+  - id: cls_easy_sentiment_neg
+    track: classification
+    prompt: |
+      Classify sentiment as exactly one of: positive, negative, neutral. Return only the label.
+
+      "Third week in a row the delivery slot was missed. I'm done with this service."
+    scorer: classification
+    gold: negative
+    labels: [positive, negative, neutral]
+
+  - id: cls_easy_sentiment_pos
+    track: classification
+    prompt: |
+      Classify sentiment as exactly one of: positive, negative, neutral. Return only the label.
+
+      "Setup took two minutes and the battery lasts all week. Couldn't ask for more."
+    scorer: classification
+    gold: positive
+    labels: [positive, negative, neutral]
+
+  - id: cls_easy_sentiment_neutral
+    track: classification
+    prompt: |
+      Classify sentiment as exactly one of: positive, negative, neutral. Return only the label.
+
+      "The package arrived on the scheduled date and the invoice matched the order."
+    scorer: classification
+    gold: neutral
+    labels: [positive, negative, neutral]
+
+  - id: cls_easy_language
+    track: classification
+    prompt: |
+      Identify the language as exactly one of: spanish, portuguese, italian, french. Return only
+      the label.
+
+      "A rapariga deixou o livro em cima da mesa antes de sair."
+    scorer: classification
+    gold: portuguese
+    labels: [spanish, portuguese, italian, french]
+
+  - id: cls_easy_spam
+    track: classification
+    prompt: |
+      Classify this email as exactly one of: spam, legitimate. Return only the label.
+
+      "CONGRATULATIONS!! Your account was selected for a $500 gift card. Click here within 24hrs
+      to claim your reward NOW."
+    scorer: classification
+    gold: spam
+    labels: [spam, legitimate]
+
+  - id: cls_mid_intent_billing
+    track: classification
+    prompt: |
+      Route to exactly one queue: billing, technical, account, sales. Return only the queue name.
+
+      "The invoice shows the annual plan but I downgraded to monthly before the cycle ended."
+    scorer: classification
+    gold: billing
+    labels: [billing, technical, account, sales]
+
+  - id: cls_mid_intent_technical
+    track: classification
+    prompt: |
+      Route to exactly one queue: billing, technical, account, sales. Return only the queue name.
+
+      "Exports have been timing out since yesterday's update; the dashboard spinner never stops."
+    scorer: classification
+    gold: technical
+    labels: [billing, technical, account, sales]
+
+  - id: cls_mid_intent_account
+    track: classification
+    prompt: |
+      Route to exactly one queue: billing, technical, account, sales. Return only the queue name.
+
+      "My colleague left the company — I need to transfer ownership of her workspaces to me."
+    scorer: classification
+    gold: account
+    labels: [billing, technical, account, sales]
+
+  - id: cls_mid_intent_sales
+    track: classification
+    prompt: |
+      Route to exactly one queue: billing, technical, account, sales. Return only the queue name.
+
+      "We're evaluating tools for a 200-seat rollout next quarter — can someone walk us through
+      enterprise pricing tiers?"
+    scorer: classification
+    gold: sales
+    labels: [billing, technical, account, sales]
+
+  - id: cls_mid_severity_high
+    track: classification
+    prompt: |
+      Triage this bug report as exactly one of: critical, major, minor, trivial. Production data
+      loss or auth bypass is critical; broken core features are major; cosmetic issues are minor
+      or trivial. Return only the label.
+
+      "Any user can view other tenants' invoices by editing the URL id parameter."
+    scorer: classification
+    gold: critical
+    labels: [critical, major, minor, trivial]
+
+  - id: cls_mid_severity_low
+    track: classification
+    prompt: |
+      Triage this bug report as exactly one of: critical, major, minor, trivial. Production data
+      loss or auth bypass is critical; broken core features are major; cosmetic issues are minor
+      or trivial. Return only the label.
+
+      "The tooltip on the export button is misaligned by a few pixels on Safari."
+    scorer: classification
+    gold: trivial
+    labels: [critical, major, minor, trivial]
+
+  - id: cls_hard_sentiment_sarcasm
+    track: classification
+    prompt: |
+      Classify sentiment as exactly one of: positive, negative, neutral. Return only the label.
+
+      "Oh fantastic, another 'critical' update that resets all my settings. Exactly what my
+      Monday needed."
+    scorer: classification
+    gold: negative
+    labels: [positive, negative, neutral]
+
+  - id: cls_hard_mixed_signal
+    track: classification
+    prompt: |
+      Classify the OVERALL sentiment as exactly one of: positive, negative, neutral. Weigh the
+      final assessment most heavily. Return only the label.
+
+      "The onboarding was rough and the docs are patchy, but six months in this is the tool my
+      team refuses to give up."
+    scorer: classification
+    gold: positive
+    labels: [positive, negative, neutral]
+
+  - id: cls_hard_intent_disguised
+    track: classification
+    prompt: |
+      Route to exactly one queue: billing, technical, account, sales. Return only the queue name.
+
+      "After the payment page 'upgraded' me, my API keys stopped working — I only need the keys
+      fixed, the charge was correct."
+    scorer: classification
+    gold: technical
+    labels: [billing, technical, account, sales]
+
+  - id: cls_hard_policy_edge
+    track: classification
+    prompt: |
+      Classify this review as exactly one of: authentic, incentivized, fake. A review disclosing
+      compensation is incentivized, not fake. Return only the label.
+
+      "I received this blender free in exchange for my honest review. It crushes ice well but the
+      lid seal leaks."
+    scorer: classification
+    gold: incentivized
+    labels: [authentic, incentivized, fake]

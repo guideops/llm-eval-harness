@@ -35,7 +35,7 @@ def test_failures_export_cli_html(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
     run_id = asyncio.run(
         run_suite(
-            Path("/root/llm-eval-harness/suites/failure_gallery.yaml"),
+            Path(__file__).resolve().parents[1] / "suites" / "failure_gallery.yaml",
             mock=True,
             run_id="failures-cli",
             runs_root=Path("runs"),
@@ -46,5 +46,5 @@ def test_failures_export_cli_html(tmp_path: Path, monkeypatch) -> None:
     result = CliRunner().invoke(app, ["failures-export", "--run", run_id, "--html"])
 
     assert result.exit_code == 0
-    assert result.output.strip() == f"runs/{run_id}/failures.html"
+    assert Path(result.output.strip()) == Path("runs") / run_id / "failures.html"
     assert (tmp_path / "runs" / run_id / "failures.html").exists()

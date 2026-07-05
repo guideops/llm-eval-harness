@@ -1,0 +1,53 @@
+name: classification-demo
+repeats: 3
+concurrency: 2
+timeout_s: 60
+max_retries: 1
+retry_backoff_s: 0.5
+models:
+  - claude-sonnet-5-native
+  - gpt-4o-openrouter
+tasks:
+  - id: sentiment_refund
+    track: classification
+    prompt: |
+      Classify the sentiment of this customer message as exactly one of:
+      positive, negative, neutral. Return only the label.
+
+      Message: "Third time I've asked for this refund. Still nothing. Unbelievable."
+    scorer: classification
+    gold: negative
+    labels: [positive, negative, neutral]
+
+  - id: sentiment_praise
+    track: classification
+    prompt: |
+      Classify the sentiment of this customer message as exactly one of:
+      positive, negative, neutral. Return only the label.
+
+      Message: "Support sorted my issue in five minutes. Genuinely impressed."
+    scorer: classification
+    gold: positive
+    labels: [positive, negative, neutral]
+
+  - id: intent_routing
+    track: classification
+    prompt: |
+      Route this support message to exactly one queue:
+      billing, technical, account, sales. Return only the queue name.
+
+      Message: "I was charged twice for the same subscription month."
+    scorer: classification
+    gold: billing
+    labels: [billing, technical, account, sales]
+
+  - id: intent_routing_ambiguous
+    track: classification
+    prompt: |
+      Route this support message to exactly one queue:
+      billing, technical, account, sales. Return only the queue name.
+
+      Message: "I can't log in after updating my payment card."
+    scorer: classification
+    gold: account
+    labels: [billing, technical, account, sales]

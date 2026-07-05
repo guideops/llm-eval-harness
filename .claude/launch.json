@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "eval-app",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "streamlit", "run", "app/Home.py", "--server.headless", "true", "--server.port", "8503"],
+      "port": 8503
+    }
+  ]
+}

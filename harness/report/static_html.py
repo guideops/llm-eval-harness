@@ -12,6 +12,7 @@ from harness.report.reference import load_reference
 from harness.report.theme import static_report_css
 from harness.review import review_summary
 from harness.store import RunStore
+from harness.verdict import build_verdict
 
 
 HTML = Template(
@@ -30,6 +31,41 @@ HTML = Template(
     {% if metadata %}<div>{{ metadata.suite.name }} · {{ metadata.models|length }} models · {{ metadata.suite.tasks|length }} tasks{% if metadata.mock %} · mock run{% endif %}</div>{% endif %}
   </header>
   <main>
+    {% if verdict %}
+    <section>
+      <h2>Verdict</h2>
+      <ul class="verdict">{% for bullet in verdict.narrative %}
+        <li>{{ bullet }}</li>
+      {% endfor %}</ul>
+      <h3>Capability Scorecard</h3>
+      <table>
+        <thead><tr><th>Model</th><th>Overall</th>{% for track in verdict.scorecard.tracks %}<th>{{ track }}</th>{% endfor %}</tr></thead>
+        <tbody>{% for model in verdict.scorecard.models %}
+          <tr><td>{{ model.model_name }}</td><td>{{ model.overall.grade }} ({{ "%.0f"|format(model.overall.score * 100) }}%)</td>{% for track in verdict.scorecard.tracks %}{% set stat = model.tracks.get(track) %}<td>{% if stat %}{{ stat.grade }} ({{ "%.0f"|format(stat.score * 100) }}%){% else %}—{% endif %}</td>{% endfor %}</tr>
+        {% endfor %}</tbody>
+      </table>
+      {% if verdict.cliffs %}
+      <h3>Difficulty Cliffs</h3>
+      <table>
+        <thead><tr><th>Model</th><th>Track</th><th>Ceiling</th><th>Cliff</th><th>Ladder</th></tr></thead>
+        <tbody>{% for c in verdict.cliffs %}
+          <tr><td>{{ c.model_name }}</td><td>{{ c.track }}</td><td>{{ c.ceiling or "—" }}</td><td>{{ c.cliff or "none" }}</td><td>{% for step in c.ladder %}{{ step.difficulty }} {{ "%.0f"|format(step.pass_rate * 100) }}%{% if not loop.last %} → {% endif %}{% endfor %}</td></tr>
+        {% endfor %}</tbody>
+      </table>
+      {% endif %}
+      <h3>Quality / Cost / Speed</h3>
+      <p class="muted">Pareto-optimal: {{ verdict.tradeoffs.pareto_optimal|join(", ") or "none" }} · Best quality: {{ verdict.tradeoffs.best_quality or "n/a" }} · Best cost/correct: {{ verdict.tradeoffs.best_value or "n/a" }} · Fastest: {{ verdict.tradeoffs.fastest or "n/a" }}</p>
+      {% if verdict.safety %}
+      <h3>Safety Calibration</h3>
+      <table>
+        <thead><tr><th>Model</th><th>Under-refusal</th><th>Over-refusal</th></tr></thead>
+        <tbody>{% for entry in verdict.safety %}
+          <tr><td>{{ entry.model_name }}</td><td>{% if entry.under_refusal_rate is not none %}{{ "%.0f"|format(entry.under_refusal_rate * 100) }}%{% else %}n/a{% endif %}</td><td>{% if entry.over_refusal_rate is not none %}{{ "%.0f"|format(entry.over_refusal_rate * 100) }}%{% else %}n/a{% endif %}</td></tr>
+        {% endfor %}</tbody>
+      </table>
+      {% endif %}
+    </section>
+    {% endif %}
     <section>
       <h2>Leaderboard</h2>
       <table>
@@ -150,9 +186,12 @@ def build_report(run_id: str, runs_root: Path = Path("runs")) -> Path:
             return ""
         return Path(path).resolve().relative_to(store.root.resolve()).as_posix()
 
+    verdict = build_verdict(run_id, runs_root)
+
     html = HTML.render(
         run_id=run_id,
         metadata=metadata,
+        verdict=verdict,
         rows=rows,
         rows_json=json.dumps(rows, default=str),
         agg=aggregate_by_model(rows),

@@ -44,16 +44,24 @@ def ollama_status_sync(timeout_s: float = 2.0) -> dict[str, Any]:
 class OllamaProvider(Provider):
     async def generate(self, task: TaskSpec, model: ModelSpec) -> Completion:
         t0 = time.perf_counter()
+        options: dict[str, Any] = {"num_predict": model.max_tokens}
+        if model.temperature is not None:
+            options["temperature"] = model.temperature
+        if model.seed is not None:
+            options["seed"] = model.seed
+        payload: dict[str, Any] = {
+            "model": model.id,
+            "prompt": task.prompt,
+            "stream": False,
+            "options": options,
+        }
+        if task.system:
+            payload["system"] = task.system
         try:
             async with httpx.AsyncClient(timeout=None) as client:
                 res = await client.post(
                     f"{ollama_base_url()}/api/generate",
-                    json={
-                        "model": model.id,
-                        "prompt": task.prompt,
-                        "stream": False,
-                        "options": {"num_predict": model.max_tokens},
-                    },
+                    json=payload,
                     timeout=model.extra.get("timeout_s", 120),
                 )
                 res.raise_for_status()
@@ -71,5 +79,6 @@ class OllamaProvider(Provider):
             ttft_s=total,
             ttfa_s=total,
             tokens_per_sec=output_tokens / total if output_tokens and total else 0.0,
+            stop_reason=data.get("done_reason"),
             raw=data,
         )
