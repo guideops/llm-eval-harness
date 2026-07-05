@@ -16,6 +16,13 @@ from harness.report.theme import streamlit_css
 from harness.review import export_review_csv, load_human_labels, merge_review_csv_text, review_summary
 from harness.run_check import check_run, repair_run_exports
 from harness.verdict import build_verdict
+from harness.longitudinal import (
+    list_indexed_suites,
+    load_baselines,
+    pin_baseline,
+    regression_check,
+    timeline,
+)
 
 
 def page(title: str) -> None:
@@ -170,6 +177,32 @@ def cached_run_check(run_id: str) -> dict[str, Any]:
 @st.cache_data(ttl=2)
 def cached_verdict(run_id: str) -> dict[str, Any]:
     return build_verdict(run_id)
+
+
+@st.cache_data(ttl=2)
+def cached_indexed_suites() -> list[str]:
+    return list_indexed_suites()
+
+
+@st.cache_data(ttl=2)
+def cached_timeline(suite: str) -> dict[str, Any]:
+    return timeline(suite)
+
+
+@st.cache_data(ttl=2)
+def cached_regression(suite: str) -> dict[str, Any]:
+    return regression_check(suite)
+
+
+@st.cache_data(ttl=2)
+def cached_baselines() -> dict[str, str]:
+    return load_baselines()
+
+
+def set_baseline(suite: str, run_id: str) -> None:
+    pin_baseline(suite, run_id)
+    cached_baselines.clear()
+    cached_regression.clear()
 
 
 @st.cache_data(ttl=2)

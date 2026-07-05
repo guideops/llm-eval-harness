@@ -15,6 +15,34 @@ Docs:
 - https://openrouter.ai/docs/cookbook/administration/usage-accounting
 - https://artificialanalysis.ai/data-api/docs
 
+## Phase 4 Longitudinal Store + Regression Alerts (2026-07-06)
+
+`harness/longitudinal.py` keeps a cross-run index (`runs/index.sqlite`) with one aggregated
+row per (run, model, task). It is populated automatically on `RunStore.export_all`, so every
+completed run lands in history (indexing failures never break a run's exports). Mock runs are
+recorded but excluded from queries by default (`include_mock`).
+
+- Timeline: `timeline(suite)` returns per-model score/cost/latency trends across runs of a suite
+  — the "same suite across model versions/dates" view. Streamlit `Timeline` page charts it.
+- Baselines: pin a trusted run per suite in `runs/baselines.json` (`pin-baseline`); regression
+  checks compare against it, else the run immediately before the candidate.
+- Regression check: candidate vs baseline per model over **fingerprint-matched tasks only** (an
+  edited task is reported as skipped, never counted as a regression). Score deltas use the
+  bootstrap `delta_significance`; a drop is a regression only when its CI excludes zero. Cost
+  jumps above 20% are flagged separately. Writes `regression.md` + `regression.json`.
+- CI gate: `regression-check --fail-on-regression` exits non-zero on any significant score
+  regression — drop it in CI or a scheduled cron.
+
+```bash
+uv run python -m harness.cli timeline --suite <suite_name>
+uv run python -m harness.cli pin-baseline --suite <suite_name> --run <run_id>
+uv run python -m harness.cli regression-check --suite <suite_name>                     # latest vs baseline
+uv run python -m harness.cli regression-check --suite <suite_name> --fail-on-regression # CI gate
+```
+
+Planned next (not yet built — scope to confirm): VLM screenshot judging for the showcase track,
+interaction evals, and a React UI.
+
 ## Phase 3 Verdict Engine (2026-07-06)
 
 `harness/verdict.py` turns a run's raw rows into a video-ready verdict. It is UI-agnostic

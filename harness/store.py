@@ -203,6 +203,17 @@ class RunStore:
     def export_all(self) -> None:
         self.export_csv()
         self.export_json()
+        self._index_history()
+
+    def _index_history(self) -> None:
+        # Populate the cross-run longitudinal index. Never let indexing failures
+        # break a run's exports.
+        try:
+            from harness.longitudinal import index_run
+
+            index_run(self.run_id, self.root.parent)
+        except Exception:
+            pass
 
     def bundle(self) -> Path:
         self.export_all()

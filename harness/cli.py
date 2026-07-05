@@ -554,6 +554,77 @@ def compare_runs(
             typer.echo(build_delta_brief(base, candidate))
 
 
+@app.command("index-run")
+def index_run_command(
+    run: str = typer.Option(..., "--run", help="Run id under runs/"),
+    runs_root: Path = typer.Option(Path("runs"), help="Run output root."),
+) -> None:
+    from harness.longitudinal import index_run
+
+    count = index_run(run, runs_root)
+    typer.echo(f"indexed {count} (model, task) rows from {run}")
+
+
+@app.command("pin-baseline")
+def pin_baseline_command(
+    suite: str = typer.Option(..., "--suite", help="Suite name (as stored in run.json)."),
+    run: str = typer.Option(..., "--run", help="Run id to pin as the baseline."),
+    runs_root: Path = typer.Option(Path("runs"), help="Run output root."),
+) -> None:
+    from harness.longitudinal import pin_baseline
+
+    path = pin_baseline(suite, run, runs_root)
+    typer.echo(f"pinned {suite} -> {run} in {path}")
+
+
+@app.command()
+def timeline(
+    suite: str = typer.Option(..., "--suite", help="Suite name to chart across runs."),
+    runs_root: Path = typer.Option(Path("runs"), help="Run output root."),
+    include_mock: bool = typer.Option(False, "--include-mock", help="Include mock runs."),
+    json_output: bool = typer.Option(False, "--json", help="Print timeline JSON."),
+) -> None:
+    from harness.longitudinal import timeline as build_timeline
+
+    data = build_timeline(suite, runs_root, include_mock=include_mock)
+    if json_output:
+        typer.echo(json.dumps(data, indent=2, default=str))
+        return
+    typer.echo(f"suite {suite}: {len(data['runs'])} runs, {len(data['models'])} models")
+    for model, points in data["models"].items():
+        trend = " -> ".join(f"{p['avg_score']:.3f}" for p in points)
+        typer.echo(f"- {model}: {trend}")
+
+
+@app.command("regression-check")
+def regression_check_command(
+    suite: str = typer.Option(..., "--suite", help="Suite name to check."),
+    baseline: str = typer.Option(None, "--baseline", help="Baseline run id (default: pinned, else previous)."),
+    candidate: str = typer.Option(None, "--candidate", help="Candidate run id (default: latest)."),
+    runs_root: Path = typer.Option(Path("runs"), help="Run output root."),
+    include_mock: bool = typer.Option(False, "--include-mock", help="Include mock runs."),
+    fail_on_regression: bool = typer.Option(False, "--fail-on-regression", help="Exit 1 if a significant score regression is found."),
+    json_output: bool = typer.Option(False, "--json", help="Print regression JSON."),
+) -> None:
+    from harness.longitudinal import write_regression_report
+
+    result, path = write_regression_report(suite, runs_root, baseline, candidate, include_mock)
+    if json_output:
+        typer.echo(json.dumps(result, indent=2, default=str))
+    elif result.get("error"):
+        typer.echo(f"error: {result['error']}")
+    else:
+        typer.echo(f"baseline: {result['baseline_run_id']} ({result['baseline_source']})")
+        typer.echo(f"candidate: {result['candidate_run_id']}")
+        typer.echo(f"regressions: {len(result['regressions'])} | improvements: {len(result['improvements'])}")
+        for m in result["regressions"]:
+            typer.echo(f"  REGRESSION {m['model_name']}: {m['base_score']:.3f} -> {m['candidate_score']:.3f} (Δ {m['delta']:+.3f})")
+        if path:
+            typer.echo(str(path))
+    if fail_on_regression and result.get("has_regression"):
+        raise typer.Exit(1)
+
+
 @app.command()
 def reference(
     run: str = typer.Option(..., "--run", help="Run id under runs/"),
