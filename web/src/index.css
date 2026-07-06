@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #0c0d0f;
+  --color-panel: #141519;
+  --color-panel-2: #1a1c21;
+  --color-line: #26282f;
+  --color-ink: #e8e6e1;
+  --color-ink-dim: #9b9891;
+  --color-ink-faint: #6b6963;
+  --color-accent: #e8b04b;
+  --color-good: #4cc38a;
+  --color-bad: #e5484d;
+  --color-warn: #e8b04b;
+  --color-info: #6ca0f0;
+  --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
+}
+
+html {
+  background: var(--color-bg);
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-accent) 30%, transparent);
+}
+
+/* Editorial data tables */
+table.data {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+table.data th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--color-ink-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 11px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--color-line);
+  white-space: nowrap;
+}
+table.data td {
+  padding: 7px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-line) 55%, transparent);
+  vertical-align: top;
+}
+table.data tr:hover td {
+  background: color-mix(in srgb, var(--color-panel-2) 70%, transparent);
+}
+table.data td.num, table.data th.num {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Thin scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line) transparent;
+}

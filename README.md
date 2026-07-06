@@ -15,6 +15,27 @@ Docs:
 - https://openrouter.ai/docs/cookbook/administration/usage-accounting
 - https://artificialanalysis.ai/data-api/docs
 
+## Phase 5 React UI (2026-07-06)
+
+A full-parity React interface over the same UI-agnostic core, alongside the Streamlit app.
+
+- Backend: `api/main.py` (FastAPI) — thin GET/POST wrappers over `harness/` (runs, analytics,
+  verdict, pairwise/reference/review, per-row transcripts, artifact file serving with a path
+  traversal guard, suites, models, preflight, job launch + polling, timeline/regression/baseline,
+  run comparison). No provider/scoring/store logic in the API layer.
+- Frontend: `web/` — Vite + React 19 + TypeScript + Tailwind v4 + Recharts, dark editorial theme.
+  Pages: Runs · Compare (quality-vs-cost scatter, speed bars, capability matrix) · Scorecard
+  (verdict narrative, A–F grades, cliffs, head-to-head, tradeoffs, safety) · Timeline (trend chart,
+  pin baseline, regression panel) · Transcripts (filter + lazy full-text/score-details) ·
+  Failures · Showcase (sandboxed artifact iframes) · Side by Side (cross-run pinning with
+  fingerprint-mismatch warning) · New Run (live preflight, launch via `jobs.py`, progress polling).
+
+```bash
+uv run uvicorn api.main:app --port 8000   # backend
+cd web && npm install && npm run dev      # frontend on :5173 (proxies /api)
+cd web && npm run build                   # web/dist — served by the API when present
+```
+
 ## Phase 4 Longitudinal Store + Regression Alerts (2026-07-06)
 
 `harness/longitudinal.py` keeps a cross-run index (`runs/index.sqlite`) with one aggregated
