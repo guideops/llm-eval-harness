@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import time
+from pathlib import Path
 
 import anthropic
 
@@ -81,12 +83,28 @@ class AnthropicNativeProvider(Provider):
 
 
 def _message_content(task: TaskSpec) -> str | list[dict[str, object]]:
-    if not task.prompt_cache:
+    if not task.prompt_cache and not task.image_paths:
         return task.prompt
-    return [
-        {
-            "type": "text",
-            "text": task.prompt,
-            "cache_control": {"type": "ephemeral"},
-        }
-    ]
+    blocks: list[dict[str, object]] = [_image_block(path) for path in task.image_paths]
+    text_block: dict[str, object] = {"type": "text", "text": task.prompt}
+    if task.prompt_cache:
+        text_block["cache_control"] = {"type": "ephemeral"}
+    blocks.append(text_block)
+    return blocks
+
+
+def _image_block(path: str) -> dict[str, object]:
+    data = base64.standard_b64encode(Path(path).read_bytes()).decode("ascii")
+    return {
+        "type": "image",
+        "source": {
+            "type": "base64",
+            "media_type": _media_type(path),
+            "data": data,
+        },
+    }
+
+
+def _media_type(path: str) -> str:
+    suffix = Path(path).suffix.lower()
+    return {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}.get(suffix, "image/png")

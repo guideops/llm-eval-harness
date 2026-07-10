@@ -6,6 +6,8 @@ from pathlib import Path
 from jinja2 import Template
 
 from harness.pairwise import load_pairwise
+from harness.showcase.interact import load_interactions
+from harness.showcase.vlm_judge import load_vlm_judge
 from harness.report.analytics import aggregate_by_model, failure_rows, load_run_metadata
 from harness.report.charts import write_charts
 from harness.report.reference import load_reference
@@ -110,6 +112,36 @@ HTML = Template(
       </table>
     </section>
     {% endif %}
+    {% if vlm_judge %}
+    <section>
+      <h2>Visual Judge (VLM)</h2>
+      <p class="muted">{{ vlm_judge.judge_model }} · {{ vlm_judge.judgments|length }} screenshots judged</p>
+      <table>
+        <thead><tr><th>Model</th><th>Avg visual score</th><th>Judged</th><th>Errors</th><th>Flags</th><th>Judge cost</th></tr></thead>
+        <tbody>{% for item in vlm_judge.leaderboard %}
+          <tr><td>{{ item.model_name }}</td><td>{% if item.avg_visual_score is not none %}{{ "%.2f"|format(item.avg_visual_score) }}{% else %}n/a{% endif %}</td><td>{{ item.judged }}</td><td>{{ item.errors }}</td><td>{% for flag, count in item.flags.items() %}{{ flag }}×{{ count }}{% if not loop.last %}, {% endif %}{% endfor %}</td><td>${{ "%.6f"|format(item.judge_cost_usd) }}</td></tr>
+        {% endfor %}</tbody>
+      </table>
+    </section>
+    {% endif %}
+    {% if interactions %}
+    <section>
+      <h2>Interaction Evals</h2>
+      <p class="muted">{{ interactions.results|length }} artifacts driven headless</p>
+      <table>
+        <thead><tr><th>Model</th><th>Avg interaction score</th><th>Passed</th><th>Rows</th><th>Errors</th></tr></thead>
+        <tbody>{% for item in interactions.leaderboard %}
+          <tr><td>{{ item.model_name }}</td><td>{{ "%.2f"|format(item.avg_interaction_score) }}</td><td>{{ item.passed_rows }}</td><td>{{ item.rows }}</td><td>{{ item.errors }}</td></tr>
+        {% endfor %}</tbody>
+      </table>
+      <table>
+        <thead><tr><th>Task</th><th>Model</th><th>Score</th><th>Checks</th><th>Page errors</th><th>Error</th></tr></thead>
+        <tbody>{% for item in interactions.results %}
+          <tr><td>{{ item.task_id }}</td><td>{{ item.model_name }}</td><td>{{ "%.2f"|format(item.score or 0.0) }}</td><td>{{ item.passed_checks }}/{{ item.checks }}</td><td>{{ item.page_errors|length if item.page_errors else 0 }}</td><td>{{ item.error or "" }}</td></tr>
+        {% endfor %}</tbody>
+      </table>
+    </section>
+    {% endif %}
     {% if reference %}
     <section>
       <h2>Artificial Analysis Reference</h2>
@@ -199,6 +231,8 @@ def build_report(run_id: str, runs_root: Path = Path("runs")) -> Path:
         charts=charts,
         showcase=showcase,
         pairwise=load_pairwise(run_id, runs_root),
+        vlm_judge=load_vlm_judge(run_id, runs_root),
+        interactions=load_interactions(run_id, runs_root),
         reference=load_reference(run_id, runs_root),
         review=review_summary(run_id, runs_root),
         css=static_report_css(),

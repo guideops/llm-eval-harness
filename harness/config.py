@@ -56,6 +56,8 @@ class TaskSpec(BaseModel):
     json_schema: dict[str, Any] | None = None
     constraints: dict[str, Any] = Field(default_factory=dict)
     rubric: str | None = None
+    image_paths: list[str] = Field(default_factory=list)
+    interactions: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class SuiteConfig(BaseModel):

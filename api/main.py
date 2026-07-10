@@ -30,6 +30,8 @@ from harness.longitudinal import (
     timeline,
 )
 from harness.pairwise import load_pairwise
+from harness.showcase.interact import load_interactions
+from harness.showcase.vlm_judge import load_vlm_judge
 from harness.preflight import preflight_suite
 from harness.report.analytics import (
     compare_runs,
@@ -126,6 +128,18 @@ def api_verdict(run_id: str) -> dict[str, Any]:
 def api_pairwise(run_id: str) -> dict[str, Any] | None:
     _run_root(run_id)
     return load_pairwise(run_id, RUNS_ROOT)
+
+
+@app.get("/api/runs/{run_id}/vlm-judge")
+def api_vlm_judge(run_id: str) -> dict[str, Any] | None:
+    _run_root(run_id)
+    return load_vlm_judge(run_id, RUNS_ROOT)
+
+
+@app.get("/api/runs/{run_id}/interactions")
+def api_interactions(run_id: str) -> dict[str, Any] | None:
+    _run_root(run_id)
+    return load_interactions(run_id, RUNS_ROOT)
 
 
 @app.get("/api/runs/{run_id}/reference")

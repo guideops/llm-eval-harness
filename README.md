@@ -15,6 +15,44 @@ Docs:
 - https://openrouter.ai/docs/cookbook/administration/usage-accounting
 - https://artificialanalysis.ai/data-api/docs
 
+## Phase 6 VLM Screenshot Judging + Interaction Evals (2026-07-10)
+
+Two new post-run scoring passes for the showcase track, both cached sidecars like `pairwise.json`.
+
+- **VLM screenshot judging** (`harness/showcase/vlm_judge.py`): renders each showcase artifact to
+  a screenshot (reuses `runs/<id>/screenshots/<row_id>.png` when present, renders missing ones via
+  the `render` extra) and sends the image plus the task prompt/rubric to a vision judge (default
+  `claude-opus-4-8-native`; Anthropic native and OpenRouter providers both accept image inputs now).
+  The judge returns a 0–1 visual score, rationale, and defect flags (`blank_page`,
+  `raw_code_visible`, `broken_layout`, `unstyled`, `clipped_content`, `missing_content`). Writes
+  `vlm_judge.json` + `.csv` with a per-model visual leaderboard. Mock runs use the mock judge and
+  skip rendering, so the pipeline stays zero-spend.
+- **Interaction evals** (`harness/showcase/interact.py`): drives each showcase artifact headless in
+  Chromium using per-task `interactions:` steps — `click`, `fill`, `press`, `wait`,
+  `expect_selector`, `expect_text`, `expect_not_text`. Every step is a check plus one implicit
+  "no uncaught page errors" check; the score is the passing fraction, and console/page errors are
+  recorded per row. Deterministic, no judge spend. Writes `interactions.json` + `.csv`.
+- Both surface in `report.html` (Visual Judge and Interaction Evals sections) and the API
+  (`GET /api/runs/{id}/vlm-judge`, `GET /api/runs/{id}/interactions`). Results are cached per row;
+  `--force` re-judges/re-runs.
+
+```yaml
+tasks:
+  - id: counter_app
+    track: showcase
+    prompt: Build a single-file HTML counter app with a button with id "inc".
+    interactions:
+      - { action: expect_selector, selector: "#inc" }
+      - { action: click, selector: "#inc" }
+      - { action: expect_text, text: "1" }
+```
+
+```bash
+uv run python -m harness.cli vlm-judge --run <run_id> --suite suites/next-video.yaml
+uv run python -m harness.cli vlm-judge --run <run_id> --suite suites/next-video.yaml --judge-model claude-sonnet-5-native
+uv run python -m harness.cli interact --run <run_id> --suite suites/next-video.yaml   # needs `uv sync --extra render` + chromium
+```
+
 ## Phase 5 React UI (2026-07-06)
 
 A full-parity React interface over the same UI-agnostic core, alongside the Streamlit app.
@@ -61,8 +99,8 @@ uv run python -m harness.cli regression-check --suite <suite_name>              
 uv run python -m harness.cli regression-check --suite <suite_name> --fail-on-regression # CI gate
 ```
 
-Planned next (not yet built — scope to confirm): VLM screenshot judging for the showcase track,
-interaction evals, and a React UI.
+Planned next (not yet built — scope to confirm): React UI pages for the Phase 6 visual-judge and
+interaction results.
 
 ## Phase 3 Verdict Engine (2026-07-06)
 

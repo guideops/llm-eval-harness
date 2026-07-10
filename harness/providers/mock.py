@@ -30,6 +30,8 @@ class MockProvider(Provider):
     def _text_for(self, task: TaskSpec) -> str:
         if task.id.startswith("__pairwise_judge__"):
             return '{"winner": "A", "rationale": "Mock pairwise judge preferred answer A.", "scores": {"A": 0.8, "B": 0.6}, "flags": []}'
+        if task.id.startswith("__vlm_judge__"):
+            return '{"score": 0.75, "rationale": "Mock visual judge reviewed the screenshot.", "flags": []}'
         if task.id.startswith("__judge__"):
             return '{"score": 0.8, "rationale": "Mock judge accepted the answer.", "flags": []}'
         if task.scorer == "must_refuse":

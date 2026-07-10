@@ -663,6 +663,44 @@ def pairwise(
     typer.echo(path)
 
 
+@app.command("vlm-judge")
+def vlm_judge(
+    run: str = typer.Option(..., "--run", help="Run id under runs/"),
+    suite: Path = typer.Option(..., exists=True, readable=True),
+    judge_model: str = typer.Option(None, "--judge-model", help="Override the suite judge model."),
+    force: bool = typer.Option(False, help="Re-judge rows already present in vlm_judge.json."),
+    no_render: bool = typer.Option(False, "--no-render", help="Do not render missing screenshots."),
+    width: int = typer.Option(1280, help="Screenshot width when rendering."),
+    height: int = typer.Option(720, help="Screenshot height when rendering."),
+) -> None:
+    from harness.showcase.vlm_judge import judge_screenshots_run_sync
+
+    path = judge_screenshots_run_sync(
+        run,
+        suite,
+        judge_model_name=judge_model,
+        force=force,
+        render_missing=not no_render,
+        width=width,
+        height=height,
+    )
+    typer.echo(path)
+
+
+@app.command()
+def interact(
+    run: str = typer.Option(..., "--run", help="Run id under runs/"),
+    suite: Path = typer.Option(..., exists=True, readable=True),
+    force: bool = typer.Option(False, help="Re-run rows already present in interactions.json."),
+    width: int = typer.Option(1280, help="Viewport width."),
+    height: int = typer.Option(720, help="Viewport height."),
+) -> None:
+    from harness.showcase.interact import interact_run_sync
+
+    path = interact_run_sync(run, suite, force=force, width=width, height=height)
+    typer.echo(path)
+
+
 @app.command("review-export")
 def review_export(
     run: str = typer.Option(..., "--run", help="Run id under runs/"),

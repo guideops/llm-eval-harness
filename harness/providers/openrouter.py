@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import os
 import time
+from pathlib import Path
 from typing import Any
 
 from openai import OpenAI
@@ -33,6 +35,20 @@ def _jsonable(obj: Any) -> Any:
     if hasattr(obj, "__dict__"):
         return {key: _jsonable(value) for key, value in vars(obj).items() if not key.startswith("_")}
     return str(obj)
+
+
+def _user_content(task: TaskSpec) -> str | list[dict[str, Any]]:
+    if not task.image_paths:
+        return task.prompt
+    parts: list[dict[str, Any]] = []
+    for path in task.image_paths:
+        data = base64.standard_b64encode(Path(path).read_bytes()).decode("ascii")
+        media = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}.get(
+            Path(path).suffix.lower(), "image/png"
+        )
+        parts.append({"type": "image_url", "image_url": {"url": f"data:{media};base64,{data}"}})
+    parts.append({"type": "text", "text": task.prompt})
+    return parts
 
 
 def _usage_metrics(usage: Any) -> dict[str, Any]:
@@ -69,10 +85,10 @@ class OpenRouterProvider(Provider):
         parts: list[str] = []
         usage = None
         finish_reason = None
-        messages: list[dict[str, str]] = []
+        messages: list[dict[str, Any]] = []
         if task.system:
             messages.append({"role": "system", "content": task.system})
-        messages.append({"role": "user", "content": task.prompt})
+        messages.append({"role": "user", "content": _user_content(task)})
         request_kwargs: dict[str, Any] = {
             "model": model.id,
             "messages": messages,
