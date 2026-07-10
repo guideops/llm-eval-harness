@@ -251,6 +251,73 @@ export interface Job {
   progress?: { completed: number; expected: number; fraction: number; errors: number } | null
 }
 
+export interface VlmJudgment {
+  row_id: string
+  task_id: string
+  model_name: string
+  repeat: number
+  judge_model: string
+  score: number | null
+  passed?: boolean
+  rationale?: string
+  flags?: string[]
+  screenshot?: string | null
+  judge_cost_usd?: number
+  error: string | null
+}
+
+export interface VlmJudgeData {
+  run_id: string
+  suite: string
+  judge_model: string
+  updated_at_utc: string
+  judgments: VlmJudgment[]
+  leaderboard: {
+    model_name: string
+    judged: number
+    errors: number
+    avg_visual_score: number | null
+    flags: Record<string, number>
+    judge_cost_usd: number
+  }[]
+}
+
+export interface InteractionStep {
+  index: number
+  action: string
+  ok: boolean
+  error: string | null
+}
+
+export interface InteractionResult {
+  row_id: string
+  task_id: string
+  model_name: string
+  repeat: number
+  checks?: number
+  passed_checks?: number
+  score: number | null
+  passed?: boolean
+  page_errors?: string[]
+  console_errors?: string[]
+  steps: InteractionStep[]
+  error: string | null
+}
+
+export interface InteractionsData {
+  run_id: string
+  suite: string
+  updated_at_utc: string
+  results: InteractionResult[]
+  leaderboard: {
+    model_name: string
+    rows: number
+    passed_rows: number
+    errors: number
+    avg_interaction_score: number
+  }[]
+}
+
 export interface CompareData {
   base_run_id: string
   candidate_run_id: string

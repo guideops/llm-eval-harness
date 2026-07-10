@@ -1,0 +1,25 @@
+name: interaction-demo
+repeats: 1
+models:
+  - gpt-4o-openrouter
+  - north-mini-code-free-openrouter
+tasks:
+  - id: showcase_dashboard
+    track: showcase
+    prompt: >-
+      Build a single self-contained HTML dashboard page with a heading, a styled panel,
+      and a bar chart drawn with plain CSS. No external assets.
+    scorer: constraints
+    constraints:
+      contains:
+        - <html
+    rubric: >-
+      Reward a complete, styled dashboard layout with a visible heading and chart;
+      penalize blank pages, raw code, or unstyled output.
+    interactions:
+      - action: expect_selector
+        selector: h1
+      - action: expect_text
+        text: Latency
+      - action: expect_not_text
+        text: undefined
