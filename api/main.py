@@ -19,9 +19,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from harness.config import VALID_EFFORTS, load_models, load_suite, model_rows
-from harness.jobs import launch_run, list_jobs, read_job, run_progress
+from harness.jobs import (
+    launch_interact,
+    launch_run,
+    launch_vlm_judge,
+    list_jobs,
+    read_job,
+    run_progress,
+)
 from harness.longitudinal import (
     list_indexed_suites,
     load_baselines,
@@ -140,6 +148,41 @@ def api_vlm_judge(run_id: str) -> dict[str, Any] | None:
 def api_interactions(run_id: str) -> dict[str, Any] | None:
     _run_root(run_id)
     return load_interactions(run_id, RUNS_ROOT)
+
+
+class SidecarJobRequest(BaseModel):
+    suite_path: str
+    judge_model: str | None = None
+    force: bool = False
+
+
+def _suite_path_or_404(suite_path: str) -> Path:
+    path = Path(suite_path)
+    if not path.exists():
+        raise HTTPException(status_code=404, detail=f"suite {suite_path} not found")
+    return path
+
+
+@app.post("/api/runs/{run_id}/vlm-judge")
+def api_launch_vlm_judge(run_id: str, request: SidecarJobRequest) -> dict[str, Any]:
+    _run_root(run_id)
+    path = _suite_path_or_404(request.suite_path)
+    job_id = launch_vlm_judge(
+        run_id,
+        path,
+        runs_root=RUNS_ROOT,
+        judge_model=request.judge_model,
+        force=request.force,
+    )
+    return {"job_id": job_id}
+
+
+@app.post("/api/runs/{run_id}/interactions")
+def api_launch_interact(run_id: str, request: SidecarJobRequest) -> dict[str, Any]:
+    _run_root(run_id)
+    path = _suite_path_or_404(request.suite_path)
+    job_id = launch_interact(run_id, path, runs_root=RUNS_ROOT, force=request.force)
+    return {"job_id": job_id}
 
 
 @app.get("/api/runs/{run_id}/reference")
@@ -299,6 +342,21 @@ def api_pin_baseline(request: BaselineRequest) -> dict[str, str]:
     return load_baselines(RUNS_ROOT)
 
 
+class SpaStaticFiles(StaticFiles):
+    """StaticFiles with an index.html fallback so client-route deep links survive refresh."""
+
+    async def get_response(self, path: str, scope: Any):  # type: ignore[override]
+        try:
+            response = await super().get_response(path, scope)
+        except StarletteHTTPException as exc:
+            if exc.status_code == 404:
+                return await super().get_response("index.html", scope)
+            raise
+        if response.status_code == 404:
+            return await super().get_response("index.html", scope)
+        return response
+
+
 # Serve the production React build when it exists (single-process deploy).
 if WEB_DIST.is_dir():
-    app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")
+    app.mount("/", SpaStaticFiles(directory=WEB_DIST, html=True), name="web")

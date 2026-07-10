@@ -78,6 +78,42 @@ def test_vlm_leaderboard_separates_errors() -> None:
     assert leaderboard[0]["model_name"] == "alpha"
 
 
+def test_verdict_includes_showcase_lens_after_vlm_judging(tmp_path: Path) -> None:
+    from harness.verdict import build_verdict
+
+    run_id, suite = _mock_run(tmp_path)
+    before = build_verdict(run_id, tmp_path)
+    assert before["showcase"] is None
+
+    judge_screenshots_run_sync(run_id, suite, runs_root=tmp_path)
+    verdict = build_verdict(run_id, tmp_path)
+    lens = verdict["showcase"]
+    assert lens is not None
+    assert lens["visual_judge_model"] == "claude-opus-4-8-native"
+    assert len(lens["visual"]) == 2
+    assert any("Best-looking showcase output" in bullet for bullet in verdict["narrative"])
+    verdict_md = (tmp_path / run_id / "verdict.md").read_text(encoding="utf-8")
+    assert "Showcase Lens" in verdict_md
+
+
+def test_launch_vlm_judge_job_completes(tmp_path: Path) -> None:
+    import time
+
+    from harness.jobs import launch_vlm_judge, read_job
+
+    run_id, suite = _mock_run(tmp_path)
+    job_id = launch_vlm_judge(run_id, suite, runs_root=tmp_path)
+    deadline = time.time() + 30
+    job = read_job(job_id, tmp_path)
+    while job and job["state"] == "running" and time.time() < deadline:
+        time.sleep(0.2)
+        job = read_job(job_id, tmp_path)
+    assert job is not None
+    assert job["state"] == "completed", job.get("error")
+    assert job["kind"] == "vlm_judge"
+    assert load_vlm_judge(run_id, tmp_path) is not None
+
+
 def test_vlm_rubric_prompt_mentions_flags_and_task() -> None:
     prompt = vlm_rubric_prompt("Build a chart.", None)
     assert "Build a chart." in prompt

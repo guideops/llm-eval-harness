@@ -32,9 +32,14 @@ Two new post-run scoring passes for the showcase track, both cached sidecars lik
   `expect_selector`, `expect_text`, `expect_not_text`. Every step is a check plus one implicit
   "no uncaught page errors" check; the score is the passing fraction, and console/page errors are
   recorded per row. Deterministic, no judge spend. Writes `interactions.json` + `.csv`.
-- Both surface in `report.html` (Visual Judge and Interaction Evals sections) and the API
-  (`GET /api/runs/{id}/vlm-judge`, `GET /api/runs/{id}/interactions`). Results are cached per row;
-  `--force` re-judges/re-runs.
+- Both surface in `report.html` (Visual Judge and Interaction Evals sections), the API
+  (`GET /api/runs/{id}/vlm-judge`, `GET /api/runs/{id}/interactions`), the React Showcase page
+  (combined leaderboard, per-artifact badges, and launch buttons backed by background jobs via
+  `POST /api/runs/{id}/vlm-judge` / `POST /api/runs/{id}/interactions`), and the verdict engine
+  (`verdict.json`/`verdict.md` gain a Showcase Lens section plus narrative bullets like
+  "best-looking showcase output" and interaction breakage). Results are cached per row;
+  `--force` re-judges/re-runs. The API's static server now falls back to `index.html`, so React
+  deep links survive hard refresh.
 
 ```yaml
 tasks:

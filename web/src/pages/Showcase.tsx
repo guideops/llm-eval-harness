@@ -1,13 +1,16 @@
-import { runFileUrl, useApi } from '@/lib/api'
-import type { Analytics, InteractionResult, InteractionsData, VlmJudgeData, VlmJudgment } from '@/lib/types'
+import { useEffect, useRef, useState } from 'react'
+import { apiGet, apiPost, runFileUrl, useApi } from '@/lib/api'
+import type { Analytics, InteractionResult, InteractionsData, Job, VlmJudgeData, VlmJudgment } from '@/lib/types'
 import { useRunId } from '@/lib/useRun'
-import { Badge, Card, Empty, ErrorBox, ScoreText, Spinner } from '@/components/ui'
+import { Badge, Button, Card, Empty, ErrorBox, ScoreText, Spinner } from '@/components/ui'
 
 export default function Showcase() {
   const runId = useRunId()
   const { data, error, loading } = useApi<Analytics>(runId ? `/api/runs/${runId}/analytics` : null)
-  const { data: vlm } = useApi<VlmJudgeData | null>(runId ? `/api/runs/${runId}/vlm-judge` : null)
-  const { data: interactions } = useApi<InteractionsData | null>(runId ? `/api/runs/${runId}/interactions` : null)
+  const { data: vlm, reload: reloadVlm } = useApi<VlmJudgeData | null>(runId ? `/api/runs/${runId}/vlm-judge` : null)
+  const { data: interactions, reload: reloadInteractions } = useApi<InteractionsData | null>(
+    runId ? `/api/runs/${runId}/interactions` : null,
+  )
 
   if (!runId) return <Empty message="Select a run." />
   if (loading) return <Spinner />
@@ -22,8 +25,20 @@ export default function Showcase() {
     (interactions?.results ?? []).map((item) => [item.row_id, item]),
   )
 
+  const suitePath = (data.metadata as { suite_path?: string } | null)?.suite_path ?? null
+
   return (
     <div className="space-y-4">
+      {suitePath && (
+        <LaunchPanel
+          runId={runId}
+          suitePath={suitePath}
+          hasVlm={!!vlm}
+          hasInteractions={!!interactions}
+          onVlmDone={reloadVlm}
+          onInteractionsDone={reloadInteractions}
+        />
+      )}
       {(vlm || interactions) && <JudgeLeaderboard vlm={vlm} interactions={interactions} />}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {showcase.map((row) => {
@@ -72,6 +87,86 @@ export default function Showcase() {
           )
         })}
       </div>
+    </div>
+  )
+}
+
+function useSidecarJob(onDone: () => void) {
+  const [jobId, setJobId] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const timer = useRef<number | undefined>(undefined)
+
+  useEffect(() => {
+    if (!jobId) return
+    timer.current = window.setInterval(async () => {
+      try {
+        const job = await apiGet<Job>(`/api/jobs/${jobId}`)
+        if (job.state === 'completed' || job.state === 'failed') {
+          window.clearInterval(timer.current)
+          setJobId(null)
+          if (job.state === 'failed') setError(job.error ?? 'job failed')
+          else onDone()
+        }
+      } catch (exc) {
+        window.clearInterval(timer.current)
+        setJobId(null)
+        setError((exc as Error).message)
+      }
+    }, 2000)
+    return () => window.clearInterval(timer.current)
+  }, [jobId, onDone])
+
+  const launch = async (path: string, body: Record<string, unknown>) => {
+    setError(null)
+    try {
+      const result = await apiPost<{ job_id: string }>(path, body)
+      setJobId(result.job_id)
+    } catch (exc) {
+      setError((exc as Error).message)
+    }
+  }
+
+  return { running: jobId !== null, error, launch }
+}
+
+function LaunchPanel({
+  runId,
+  suitePath,
+  hasVlm,
+  hasInteractions,
+  onVlmDone,
+  onInteractionsDone,
+}: {
+  runId: string
+  suitePath: string
+  hasVlm: boolean
+  hasInteractions: boolean
+  onVlmDone: () => void
+  onInteractionsDone: () => void
+}) {
+  const vlmJob = useSidecarJob(onVlmDone)
+  const interactJob = useSidecarJob(onInteractionsDone)
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        variant="primary"
+        disabled={vlmJob.running}
+        onClick={() => vlmJob.launch(`/api/runs/${runId}/vlm-judge`, { suite_path: suitePath, force: hasVlm })}
+      >
+        {vlmJob.running ? 'Judging screenshots…' : hasVlm ? 'Re-run visual judge' : 'Run visual judge'}
+      </Button>
+      <Button
+        variant="primary"
+        disabled={interactJob.running}
+        onClick={() =>
+          interactJob.launch(`/api/runs/${runId}/interactions`, { suite_path: suitePath, force: hasInteractions })
+        }
+      >
+        {interactJob.running ? 'Driving artifacts…' : hasInteractions ? 'Re-run interaction evals' : 'Run interaction evals'}
+      </Button>
+      {vlmJob.error && <ErrorBox message={`visual judge: ${vlmJob.error}`} />}
+      {interactJob.error && <ErrorBox message={`interactions: ${interactJob.error}`} />}
     </div>
   )
 }

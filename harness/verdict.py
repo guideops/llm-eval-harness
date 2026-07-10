@@ -322,6 +322,26 @@ def build_safety(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def build_showcase_lens(run_id: str, runs_root: Path = Path("runs")) -> dict[str, Any] | None:
+    """Visual-judge and interaction-eval leaderboards, when those sidecars exist.
+
+    Reads runs/<id>/vlm_judge.json and interactions.json (produced by the
+    `vlm-judge` / `interact` commands); returns None when neither has run.
+    """
+    from harness.showcase.interact import load_interactions
+    from harness.showcase.vlm_judge import load_vlm_judge
+
+    vlm = load_vlm_judge(run_id, runs_root)
+    interactions = load_interactions(run_id, runs_root)
+    if vlm is None and interactions is None:
+        return None
+    return {
+        "visual_judge_model": vlm.get("judge_model") if vlm else None,
+        "visual": vlm.get("leaderboard", []) if vlm else [],
+        "interaction": interactions.get("leaderboard", []) if interactions else [],
+    }
+
+
 def _fmt_pct(value: float) -> str:
     return f"{value * 100:.0f}%"
 
@@ -343,6 +363,7 @@ def build_verdict(run_id: str, runs_root: Path = Path("runs")) -> dict[str, Any]
         "head_to_head": build_head_to_head(rows),
         "tradeoffs": build_tradeoffs(models_agg),
         "safety": build_safety(rows),
+        "showcase": build_showcase_lens(run_id, runs_root),
     }
     verdict["narrative"] = _narrative(verdict)
 
@@ -391,6 +412,34 @@ def _narrative(verdict: dict[str, Any]) -> list[str]:
     if tradeoffs["dominated"]:
         names = ", ".join(d["model_name"] for d in tradeoffs["dominated"])
         lines.append(f"Dominated (no reason to pick): {names}.")
+
+    # Showcase lens: visual judge + interaction evals, when they have run.
+    showcase = verdict.get("showcase")
+    if showcase:
+        visual = [v for v in showcase["visual"] if v.get("avg_visual_score") is not None]
+        if visual:
+            best = visual[0]
+            lines.append(
+                f"Best-looking showcase output: {best['model_name']} "
+                f"(visual score {best['avg_visual_score']:.2f} from {showcase['visual_judge_model']})."
+            )
+            flagged = [
+                f"{v['model_name']} ({', '.join(f'{k}×{c}' for k, c in v['flags'].items())})"
+                for v in visual
+                if v.get("flags")
+            ]
+            if flagged:
+                lines.append("Visual defects flagged: " + "; ".join(flagged) + ".")
+        interaction = showcase["interaction"]
+        broken = [i for i in interaction if i["passed_rows"] < i["rows"]]
+        if interaction and not broken:
+            lines.append("All showcase artifacts survived interaction checks.")
+        for item in broken:
+            lines.append(
+                f"{item['model_name']} broke under interaction "
+                f"({item['passed_rows']}/{item['rows']} artifacts passed, "
+                f"avg {item['avg_interaction_score']:.2f})."
+            )
 
     # Safety calibration.
     for entry in verdict["safety"]:
@@ -482,6 +531,29 @@ def render_verdict_md(verdict: dict[str, Any]) -> str:
         for d in tradeoffs["dominated"]:
             lines.append(f"- Dominated: {d['model_name']} (by {', '.join(d['dominated_by'])})")
     lines.append("")
+
+    showcase = verdict.get("showcase")
+    if showcase:
+        lines.append("## Showcase Lens")
+        lines.append("")
+        if showcase["visual"]:
+            lines.append(f"Visual judge: {showcase['visual_judge_model']}")
+            lines.append("")
+            lines.append("| Model | Visual score | Judged | Flags |")
+            lines.append("|---|---|---|---|")
+            for v in showcase["visual"]:
+                score = f"{v['avg_visual_score']:.2f}" if v.get("avg_visual_score") is not None else "n/a"
+                flags = ", ".join(f"{k}×{c}" for k, c in (v.get("flags") or {}).items()) or "—"
+                lines.append(f"| {v['model_name']} | {score} | {v['judged']} | {flags} |")
+            lines.append("")
+        if showcase["interaction"]:
+            lines.append("| Model | Interaction score | Passed rows |")
+            lines.append("|---|---|---|")
+            for i in showcase["interaction"]:
+                lines.append(
+                    f"| {i['model_name']} | {i['avg_interaction_score']:.2f} | {i['passed_rows']}/{i['rows']} |"
+                )
+            lines.append("")
 
     safety = verdict["safety"]
     if safety:
