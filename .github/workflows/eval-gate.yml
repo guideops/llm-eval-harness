@@ -44,6 +44,10 @@ on:
         description: Run the gate with the mock provider (zero spend).
         type: boolean
         default: false
+      health-attempts:
+        description: Health poll attempts (2s apart). Raise when server-command builds before booting.
+        type: number
+        default: 60
     secrets:
       gate-env:
         description: Newline-separated KEY=VALUE pairs exported to the gate (auth tokens, URLs).
@@ -86,7 +90,7 @@ jobs:
       - name: Wait for app health
         if: ${{ inputs.server-health-url != '' }}
         run: |
-          for i in $(seq 1 60); do
+          for i in $(seq 1 ${{ inputs.health-attempts }}); do
             if curl -sf "${{ inputs.server-health-url }}" > /dev/null; then
               echo "app is up"; exit 0
             fi
