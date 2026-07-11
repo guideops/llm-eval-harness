@@ -49,9 +49,14 @@ class OllamaProvider(Provider):
             options["temperature"] = model.temperature
         if model.seed is not None:
             options["seed"] = model.seed
+        # /api/generate is prompt-based; render prior turns as a transcript.
+        prompt = task.prompt
+        if task.history:
+            transcript = "\n".join(f"{turn['role']}: {turn['content']}" for turn in task.history)
+            prompt = f"{transcript}\nuser: {task.prompt}\nassistant:"
         payload: dict[str, Any] = {
             "model": model.id,
-            "prompt": task.prompt,
+            "prompt": prompt,
             "stream": False,
             "options": options,
         }

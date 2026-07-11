@@ -6,9 +6,11 @@ from pathlib import Path
 from typing import Any
 
 from harness.config import (
+    SuiteConfig,
     load_env,
     load_models,
     load_suite,
+    merge_model_defs,
     selected_judge_model,
     selected_models,
     unknown_model_names,
@@ -25,12 +27,13 @@ def preflight_suite(
     max_cost_usd: float | None = None,
     effort_values: list[str] | None = None,
     prompt_cache: bool = False,
+    suite: SuiteConfig | None = None,
 ) -> dict[str, Any]:
     load_env()
     errors: list[str] = []
     warnings: list[str] = []
-    suite = load_suite(suite_path)
-    all_models = load_models()
+    suite = suite if suite is not None else load_suite(suite_path)
+    all_models = merge_model_defs(load_models(), suite)
     requested = model_names if model_names is not None else suite.models
     missing = unknown_model_names(all_models, requested)
     if missing:
@@ -84,6 +87,10 @@ def preflight_suite(
             warnings.append(f"{task.id}: constraints scorer has no constraints.")
         if task.scorer == "judge" and not mock and judge_model is None:
             errors.append(f"{task.id}: judge scorer requires a configured judge_model.")
+        if task.scorer == "leak" and not (
+            task.constraints.get("must_not_contain") or task.constraints.get("must_contain")
+        ):
+            errors.append(f"{task.id}: leak scorer requires must_not_contain and/or must_contain constraints.")
 
     if cost_estimate["unknown_price_models"]:
         warnings.append(
@@ -110,6 +117,23 @@ def preflight_suite(
             "Context window check skipped for models without configured limits: "
             + ", ".join(context_estimate["unknown_context_models"])
         )
+
+    endpoint_models = [m for m in models if m.provider == "http_endpoint"]
+    if endpoint_models:
+        from harness.providers.http_endpoint import resolve_url
+
+        for model in endpoint_models:
+            if not mock:
+                try:
+                    resolve_url(model)
+                except ValueError as exc:
+                    errors.append(str(exc))
+            identities = set(model.extra.get("identities") or {})
+            for task in suite.tasks:
+                if task.identity and task.identity not in identities:
+                    errors.append(
+                        f"{task.id}: identity '{task.identity}' not configured on endpoint model '{model.name}'."
+                    )
 
     if not mock:
         providers = {model.provider for model in models}
@@ -159,6 +183,7 @@ def assert_preflight_ok(
     max_cost_usd: float | None = None,
     effort_values: list[str] | None = None,
     prompt_cache: bool = False,
+    suite: SuiteConfig | None = None,
 ) -> dict[str, Any]:
     result = preflight_suite(
         suite_path,
@@ -168,6 +193,7 @@ def assert_preflight_ok(
         max_cost_usd=max_cost_usd,
         effort_values=effort_values,
         prompt_cache=prompt_cache,
+        suite=suite,
     )
     if not result["ok"]:
         raise ValueError("; ".join(result["errors"]))

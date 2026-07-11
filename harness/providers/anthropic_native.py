@@ -32,7 +32,10 @@ class AnthropicNativeProvider(Provider):
             "model": model.id,
             "max_tokens": model.max_tokens,
             "thinking": {"type": "adaptive"},
-            "messages": [{"role": "user", "content": _message_content(task)}],
+            "messages": [
+                *[{"role": turn["role"], "content": turn["content"]} for turn in task.history],
+                {"role": "user", "content": _message_content(task)},
+            ],
         }
         if task.system:
             kwargs["system"] = task.system

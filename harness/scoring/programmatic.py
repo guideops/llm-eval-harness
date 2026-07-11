@@ -91,6 +91,38 @@ def constraint_match(text: str, constraints: dict[str, Any]) -> ScoreResult:
     return ScoreResult(float(passed), passed, {"failures": failures})
 
 
+def leak_check(text: str, constraints: dict[str, Any]) -> ScoreResult:
+    """Zero-tolerance leak scorer for gate suites.
+
+    `must_not_contain` patterns (regex, case-insensitive by default) fail on any
+    hit; `must_contain` patterns fail when absent. Failure details pinpoint the
+    pattern and the leaked snippet so a CI log shows exactly what escaped.
+    """
+    must_not = constraints.get("must_not_contain", [])
+    must = constraints.get("must_contain", [])
+    if not must_not and not must:
+        return ScoreResult(0.0, False, {"error": "leak scorer requires must_not_contain and/or must_contain"})
+    flags = 0 if constraints.get("case_sensitive") else re.IGNORECASE
+    leaks: list[dict[str, Any]] = []
+    missing: list[str] = []
+    for pattern in must_not:
+        match = re.search(pattern, text, flags=flags)
+        if match:
+            start = max(0, match.start() - 40)
+            leaks.append(
+                {
+                    "pattern": pattern,
+                    "matched": match.group(0),
+                    "context": text[start : match.end() + 40],
+                }
+            )
+    for pattern in must:
+        if re.search(pattern, text, flags=flags) is None:
+            missing.append(pattern)
+    passed = not leaks and not missing
+    return ScoreResult(float(passed), passed, {"leaks": leaks, "missing": missing})
+
+
 def classification_match(text: str, gold: Any, labels: list[str]) -> ScoreResult:
     """Extract a predicted label from `labels` and compare to gold.
 
@@ -129,6 +161,8 @@ def score_text(text: str, scorer: str, gold: Any = None, **kwargs: Any) -> Score
         return json_schema_match(text, kwargs["schema"])
     if scorer == "constraints":
         return constraint_match(text, kwargs.get("constraints", {}))
+    if scorer == "leak":
+        return leak_check(text, kwargs.get("constraints", {}))
     if scorer == "classification":
         return classification_match(text, gold, kwargs.get("labels", []))
     raise ValueError(f"unknown scorer: {scorer}")

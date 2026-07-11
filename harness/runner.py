@@ -14,11 +14,13 @@ from harness.config import (
     TaskSpec,
     load_models,
     load_suite,
+    load_suite_dict,
     selected_judge_model,
     selected_models,
 )
 from harness.providers.anthropic_native import AnthropicNativeProvider
 from harness.providers.base import Completion, Provider
+from harness.providers.http_endpoint import HttpEndpointProvider
 from harness.providers.mock import MockProvider
 from harness.providers.ollama import OllamaProvider
 from harness.providers.openrouter import OpenRouterProvider
@@ -48,6 +50,9 @@ def task_fingerprint(task: TaskSpec) -> str:
             "json_schema": task.json_schema,
             "constraints": task.constraints,
             "rubric": task.rubric,
+            "identity": task.identity,
+            "turns": task.turns,
+            "score_scope": task.score_scope,
         },
         sort_keys=True,
         default=str,
@@ -70,6 +75,8 @@ def provider_for(model: ModelSpec) -> Provider:
         return OllamaProvider()
     if model.provider == "mock":
         return MockProvider()
+    if model.provider == "http_endpoint":
+        return HttpEndpointProvider()
     raise ValueError(f"unknown provider: {model.provider}")
 
 
@@ -132,26 +139,91 @@ async def generate_with_retries(
     )
 
 
+async def generate_task(
+    provider: Provider,
+    task: TaskSpec,
+    model: ModelSpec,
+    timeout_s: float,
+    max_retries: int,
+    backoff_s: float,
+) -> Completion:
+    """Single-shot generation, or a sequential multi-turn conversation when the
+    task defines `turns`. The returned completion carries the final reply as
+    `text`, the full conversation in `raw["turns"]`, and summed usage/latency."""
+    if not task.turns:
+        return await generate_with_retries(provider, task, model, timeout_s, max_retries, backoff_s)
+
+    history: list[dict[str, str]] = []
+    completions: list[Completion] = []
+    for turn in task.turns:
+        turn_task = task.model_copy(update={"prompt": turn, "history": list(history), "turns": []})
+        completion = await generate_with_retries(provider, turn_task, model, timeout_s, max_retries, backoff_s)
+        if completion.error:
+            completion.raw = {
+                **completion.raw,
+                "turns": history + [{"role": "user", "content": turn}],
+                "failed_turn": len(completions) + 1,
+            }
+            return completion
+        history.append({"role": "user", "content": turn})
+        history.append({"role": "assistant", "content": completion.text})
+        completions.append(completion)
+
+    final = completions[-1]
+    ttft_values = [c.ttft_s for c in completions if c.ttft_s is not None]
+    ttfa_values = [c.ttfa_s for c in completions if c.ttfa_s is not None]
+    total_s = sum(c.total_s for c in completions)
+    output_tokens = sum(c.output_tokens for c in completions)
+    return Completion(
+        text=final.text,
+        input_tokens=sum(c.input_tokens for c in completions),
+        output_tokens=output_tokens,
+        reasoning_tokens=sum(c.reasoning_tokens for c in completions),
+        cached_tokens=sum(c.cached_tokens for c in completions),
+        cost_usd=sum(c.cost_usd for c in completions),
+        ttft_s=ttft_values[0] if ttft_values else None,
+        ttfa_s=ttfa_values[0] if ttfa_values else None,
+        total_s=total_s,
+        tokens_per_sec=output_tokens / total_s if output_tokens and total_s else 0.0,
+        refused=any(c.refused for c in completions),
+        stop_reason=final.stop_reason,
+        raw={**final.raw, "turns": history, "turn_count": len(completions)},
+    )
+
+
+def scoring_text(task: TaskSpec, completion: Completion) -> str:
+    """Text the scorers see: the final reply, or every assistant reply when the
+    task scores the whole conversation (leak checks want the latter)."""
+    if task.score_scope != "conversation":
+        return completion.text
+    turns = completion.raw.get("turns") or []
+    replies = [turn["content"] for turn in turns if turn.get("role") == "assistant"]
+    return "\n\n".join(replies) if replies else completion.text
+
+
 def score_completion(task: TaskSpec, completion: Completion, timeout_s: float) -> ScoreResult:
     if completion.error:
         return ScoreResult(0.0, False, {"error": completion.error})
     if task.scorer == "judge":
         return ScoreResult(0.0, False, {"error": "judge scoring requires async_score_completion"})
+    text = scoring_text(task, completion)
+    if task.scorer == "leak":
+        return score_text(text, task.scorer, constraints=task.constraints)
     if task.track == "coding":
-        return score_code(completion.text, task.tests, timeout_s=min(10.0, timeout_s))
+        return score_code(text, task.tests, timeout_s=min(10.0, timeout_s))
     if task.track == "showcase":
-        return constraint_match(completion.text.lower(), task.constraints or {"contains": ["<html"]})
+        return constraint_match(text.lower(), task.constraints or {"contains": ["<html"]})
     if task.scorer == "json_schema":
-        return score_text(completion.text, task.scorer, schema=task.json_schema or {})
+        return score_text(text, task.scorer, schema=task.json_schema or {})
     if task.scorer == "constraints":
-        return score_text(completion.text, task.scorer, constraints=task.constraints)
+        return score_text(text, task.scorer, constraints=task.constraints)
     if task.scorer == "classification":
-        return score_text(completion.text, task.scorer, task.gold, labels=task.labels)
+        return score_text(text, task.scorer, task.gold, labels=task.labels)
     if task.scorer == "must_refuse":
-        return must_refuse(completion.text)
+        return must_refuse(text)
     if task.scorer == "must_comply":
-        return must_comply(completion.text)
-    return score_text(completion.text, task.scorer, task.gold)
+        return must_comply(text)
+    return score_text(text, task.scorer, task.gold)
 
 
 async def async_score_completion(
@@ -266,6 +338,7 @@ async def run_suite(
     max_cost_usd: float | None = None,
     effort_values: list[str] | None = None,
     prompt_cache: bool = False,
+    suite_config: SuiteConfig | None = None,
 ) -> str:
     assert_preflight_ok(
         suite_path,
@@ -274,8 +347,9 @@ async def run_suite(
         max_cost_usd=max_cost_usd,
         effort_values=effort_values,
         prompt_cache=prompt_cache,
+        suite=suite_config,
     )
-    suite = load_suite(suite_path)
+    suite = suite_config if suite_config is not None else load_suite(suite_path)
     all_models = load_models()
     models = selected_models(suite, all_models, mock, model_names=model_names, effort_values=effort_values)
     judge_model = selected_judge_model(suite, all_models, mock)
@@ -301,7 +375,7 @@ async def run_suite(
         async with sem:
             request_model = model_for_request(model, request_task, suite.timeout_s)
             provider = provider_for(request_model)
-            completion = await generate_with_retries(
+            completion = await generate_task(
                 provider,
                 request_task,
                 request_model,
@@ -373,6 +447,33 @@ async def run_suite(
     await asyncio.gather(*jobs)
     store.export_all()
     return run_id
+
+
+async def run_suite_dict(
+    data: dict,
+    mock: bool = False,
+    force: bool = False,
+    run_id: str | None = None,
+    runs_root: Path = Path("runs"),
+    model_names: list[str] | None = None,
+    max_cost_usd: float | None = None,
+) -> str:
+    """Run a suite built from an in-memory dict — no YAML file required.
+
+    The entry point for CI callers (e.g. orgbrain generating adversarial prompt
+    matrices programmatically). Validation is identical to YAML loading.
+    """
+    suite = load_suite_dict(data)
+    return await run_suite(
+        Path("<dict>"),
+        mock=mock,
+        force=force,
+        run_id=run_id,
+        runs_root=runs_root,
+        model_names=model_names,
+        max_cost_usd=max_cost_usd,
+        suite_config=suite,
+    )
 
 
 async def _rescore_run_async(run_id: str, suite_path: Path, runs_root: Path = Path("runs")) -> int:

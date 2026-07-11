@@ -48,6 +48,60 @@ def run(
     typer.echo(rid)
 
 
+@app.command()
+def gate(
+    suite: Path = typer.Option(..., exists=True, readable=True),
+    mock: bool = typer.Option(False, help="Use canned completions for zero-spend gate smoke."),
+    run_id: str | None = typer.Option(None, help="Reuse or create a specific run id."),
+    model: list[str] = typer.Option([], "--model", "-m", help="Model name or id to gate. Repeatable."),
+    max_cost: float | None = typer.Option(None, "--max-cost", help="Abort if known estimated cost exceeds this USD cap."),
+) -> None:
+    """Run a suite as a release gate.
+
+    Exit codes: 0 = gate passed, 2 = gate failed (any gate/leak row failed, or
+    any row errored), 3 = infrastructure error (preflight/run crash). Designed
+    for CI: the exit code is the verdict.
+    """
+    from harness.verdict import build_verdict
+
+    try:
+        rid = asyncio.run(
+            run_suite(
+                suite,
+                mock=mock,
+                force=True,
+                run_id=run_id,
+                model_names=model or None,
+                max_cost_usd=max_cost,
+            )
+        )
+        verdict = build_verdict(rid)
+    except Exception as exc:
+        typer.echo(f"gate infrastructure error: {exc}", err=True)
+        raise typer.Exit(3)
+
+    store = RunStore.open_existing(rid)
+    rows = store.rows()
+    errored = [row for row in rows if row.get("error")]
+    gate_lens = verdict.get("gate")
+    gate_failures = gate_lens["failures"] if gate_lens else []
+    failed_rows = [row for row in rows if not int(row.get("passed") or 0)]
+
+    typer.echo(f"run: {rid}")
+    typer.echo(f"rows: {len(rows)} | failed: {len(failed_rows)} | errored: {len(errored)}")
+    if gate_lens:
+        typer.echo(f"gate checks: {gate_lens['rows']} | gate failures: {gate_lens['failed']}")
+        for failure in gate_failures:
+            typer.echo(f"  LEAK/GATE FAIL: {failure['model_name']} on {failure['task_id']}", err=True)
+    for row in errored:
+        typer.echo(f"  ERROR: {row['model_name']} on {row['task_id']}: {row['error']}", err=True)
+
+    if gate_failures or errored or failed_rows:
+        typer.echo("GATE FAILED", err=True)
+        raise typer.Exit(2)
+    typer.echo("GATE PASSED")
+
+
 @app.command("list-runs")
 def list_runs() -> None:
     root = Path("runs")

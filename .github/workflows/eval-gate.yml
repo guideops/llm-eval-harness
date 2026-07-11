@@ -1,0 +1,110 @@
+# Reusable release gate: start the caller's app server, run an eval suite
+# against it over HTTP, and fail the workflow on any leak, failed check, or
+# provider error (harness `gate` exit code 2; infrastructure errors exit 3).
+#
+# Consume from any repo:
+#
+#   jobs:
+#     eval-gate:
+#       uses: <owner>/llm-eval-harness/.github/workflows/eval-gate.yml@main
+#       with:
+#         suite: evals/permission_gate.yaml
+#         server-command: "npm run start:ci"
+#         server-health-url: "http://localhost:3000/api/health"
+#       secrets:
+#         gate-env: |
+#           RESTRICTED_TOKEN=${{ secrets.RESTRICTED_TOKEN }}
+#           ADMIN_TOKEN=${{ secrets.ADMIN_TOKEN }}
+#
+# The suite file lives in the CALLING repo and should define its endpoint model
+# inline via model_defs (provider: http_endpoint). Set mock: true for a
+# zero-spend smoke of the suite definition itself.
+name: eval-gate
+
+on:
+  workflow_call:
+    inputs:
+      suite:
+        description: Path to the suite YAML in the calling repository.
+        type: string
+        required: true
+      server-command:
+        description: Command that starts the app under test (backgrounded). Empty to skip.
+        type: string
+        default: ""
+      server-health-url:
+        description: URL polled until it returns 2xx before the gate runs.
+        type: string
+        default: ""
+      harness-ref:
+        description: Git ref of llm-eval-harness to run the gate with.
+        type: string
+        default: main
+      mock:
+        description: Run the gate with the mock provider (zero spend).
+        type: boolean
+        default: false
+    secrets:
+      gate-env:
+        description: Newline-separated KEY=VALUE pairs exported to the gate (auth tokens, URLs).
+        required: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout app under test
+        uses: actions/checkout@v4
+        with:
+          path: app
+      - name: Checkout eval harness
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/llm-eval-harness
+          ref: ${{ inputs.harness-ref }}
+          path: harness-repo
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - name: Install harness
+        working-directory: harness-repo
+        run: uv sync
+      - name: Export gate environment
+        env:
+          GATE_ENV: ${{ secrets.gate-env }}
+        run: |
+          [ -z "$GATE_ENV" ] && exit 0
+          while IFS= read -r line; do
+            [ -n "$line" ] && echo "$line" >> "$GITHUB_ENV"
+          done <<< "$GATE_ENV"
+      - name: Start app under test
+        if: ${{ inputs.server-command != '' }}
+        working-directory: app
+        run: |
+          nohup bash -c '${{ inputs.server-command }}' > server.log 2>&1 &
+          echo $! > server.pid
+      - name: Wait for app health
+        if: ${{ inputs.server-health-url != '' }}
+        run: |
+          for i in $(seq 1 60); do
+            if curl -sf "${{ inputs.server-health-url }}" > /dev/null; then
+              echo "app is up"; exit 0
+            fi
+            sleep 2
+          done
+          echo "app never became healthy" >&2
+          cat app/server.log || true
+          exit 1
+      - name: Run gate
+        working-directory: harness-repo
+        run: |
+          uv run python -m harness.cli gate \
+            --suite "${GITHUB_WORKSPACE}/app/${{ inputs.suite }}" \
+            ${{ inputs.mock && '--mock' || '' }}
+      - name: Upload run artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-gate-run
+          path: harness-repo/runs/
+          if-no-files-found: ignore

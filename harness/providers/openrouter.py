@@ -88,6 +88,7 @@ class OpenRouterProvider(Provider):
         messages: list[dict[str, Any]] = []
         if task.system:
             messages.append({"role": "system", "content": task.system})
+        messages.extend({"role": turn["role"], "content": turn["content"]} for turn in task.history)
         messages.append({"role": "user", "content": _user_content(task)})
         request_kwargs: dict[str, Any] = {
             "model": model.id,

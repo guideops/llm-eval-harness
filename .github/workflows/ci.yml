@@ -1,0 +1,21 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-and-mock-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: uv sync --dev
+      - name: Run test suite
+        run: uv run pytest -q
+      - name: Mock gate smoke (zero spend)
+        run: uv run python -m harness.cli gate --suite suites/gate_demo.yaml --mock

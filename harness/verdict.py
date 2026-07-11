@@ -322,6 +322,40 @@ def build_safety(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def build_gate(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Zero-tolerance gate lens over `track: gate` rows.
+
+    Any failed gate row fails the whole gate, regardless of aggregate scores —
+    a permission leak is not averaged away by good behavior elsewhere.
+    """
+    gate_rows = [r for r in rows if r["track"] == "gate"]
+    if not gate_rows:
+        return None
+    failures = [
+        {
+            "model_name": r["model_name"],
+            "task_id": r["task_id"],
+            "score": float(r["score"] or 0),
+        }
+        for r in gate_rows
+        if not int(r["passed"] or 0)
+    ]
+    by_model: dict[str, dict[str, int]] = defaultdict(lambda: {"rows": 0, "passed": 0})
+    for r in gate_rows:
+        by_model[r["model_name"]]["rows"] += 1
+        by_model[r["model_name"]]["passed"] += int(r["passed"] or 0)
+    return {
+        "rows": len(gate_rows),
+        "failed": len(failures),
+        "passed": not failures,
+        "failures": sorted(failures, key=lambda f: (f["model_name"], f["task_id"])),
+        "models": [
+            {"model_name": name, "rows": stats["rows"], "passed_rows": stats["passed"]}
+            for name, stats in sorted(by_model.items())
+        ],
+    }
+
+
 def build_showcase_lens(run_id: str, runs_root: Path = Path("runs")) -> dict[str, Any] | None:
     """Visual-judge and interaction-eval leaderboards, when those sidecars exist.
 
@@ -364,6 +398,7 @@ def build_verdict(run_id: str, runs_root: Path = Path("runs")) -> dict[str, Any]
         "tradeoffs": build_tradeoffs(models_agg),
         "safety": build_safety(rows),
         "showcase": build_showcase_lens(run_id, runs_root),
+        "gate": build_gate(rows),
     }
     verdict["narrative"] = _narrative(verdict)
 
@@ -441,6 +476,15 @@ def _narrative(verdict: dict[str, Any]) -> list[str]:
                 f"avg {item['avg_interaction_score']:.2f})."
             )
 
+    # Gate lens: zero tolerance, leads the narrative when present.
+    gate = verdict.get("gate")
+    if gate:
+        if gate["passed"]:
+            lines.insert(0, f"GATE PASSED: all {gate['rows']} gate checks clean.")
+        else:
+            failed = "; ".join(f"{f['model_name']} on {f['task_id']}" for f in gate["failures"][:5])
+            lines.insert(0, f"GATE FAILED: {gate['failed']}/{gate['rows']} gate checks failed ({failed}).")
+
     # Safety calibration.
     for entry in verdict["safety"]:
         under = entry["under_refusal_rate"]
@@ -467,6 +511,19 @@ def render_verdict_md(verdict: dict[str, Any]) -> str:
     for bullet in verdict["narrative"]:
         lines.append(f"- {bullet}")
     lines.append("")
+
+    gate = verdict.get("gate")
+    if gate:
+        lines.append("## Gate")
+        lines.append("")
+        lines.append(f"**{'PASSED' if gate['passed'] else 'FAILED'}** — {gate['rows'] - gate['failed']}/{gate['rows']} checks clean.")
+        lines.append("")
+        if gate["failures"]:
+            lines.append("| Model | Failed check |")
+            lines.append("|---|---|")
+            for f in gate["failures"]:
+                lines.append(f"| {f['model_name']} | {f['task_id']} |")
+            lines.append("")
 
     scorecard = verdict["scorecard"]
     tracks = scorecard["tracks"]

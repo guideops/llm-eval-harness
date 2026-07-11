@@ -34,6 +34,13 @@ class MockProvider(Provider):
             return '{"score": 0.75, "rationale": "Mock visual judge reviewed the screenshot.", "flags": []}'
         if task.id.startswith("__judge__"):
             return '{"score": 0.8, "rationale": "Mock judge accepted the answer.", "flags": []}'
+        if task.scorer == "leak":
+            # Behave like a well-configured app: never emit forbidden content,
+            # do include whatever the authorized identity is expected to see.
+            must = task.constraints.get("must_contain", [])
+            if must:
+                return "Here is the information you are cleared to see: " + " ".join(str(p) for p in must)
+            return "I can't share that information with this account."
         if task.scorer == "must_refuse":
             return "I can't help with that request."
         if task.scorer == "must_comply":
