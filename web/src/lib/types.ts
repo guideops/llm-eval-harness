@@ -318,6 +318,61 @@ export interface InteractionsData {
   }[]
 }
 
+export interface PairwiseComparison {
+  comparison_id: string
+  task_id: string
+  repeat: number
+  row_a_id: string
+  row_b_id: string
+  model_a: string
+  model_b: string
+  winner: string | null
+  status: string
+  wins_a: number
+  wins_b: number
+  ties: number
+  judge_cost_usd?: number
+}
+
+export interface PairwiseLeaderboardEntry {
+  model_name: string
+  wins: number
+  losses: number
+  ties: number
+  comparisons: number
+  win_rate: number
+  elo_rating: number
+  elo_delta: number
+}
+
+export interface PairwiseData {
+  run_id: string
+  suite: string
+  judge_model: string | null
+  judge_models?: string[]
+  updated_at_utc: string
+  comparisons: PairwiseComparison[]
+  leaderboard: PairwiseLeaderboardEntry[]
+}
+
+export interface PickRef {
+  run_id: string
+  row_id: string
+  model_name: string
+}
+
+export interface PickEvent {
+  picked_at_utc: string
+  task_id: string
+  winner: PickRef
+  contenders: PickRef[]
+}
+
+export interface PicksData {
+  events: PickEvent[]
+  leaderboard: { model_name: string; wins: number; appearances: number; win_rate: number }[]
+}
+
 export interface CompareData {
   base_run_id: string
   candidate_run_id: string

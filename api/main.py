@@ -24,6 +24,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from harness.config import VALID_EFFORTS, load_models, load_suite, model_rows
 from harness.jobs import (
     launch_interact,
+    launch_pairwise,
     launch_run,
     launch_vlm_judge,
     list_jobs,
@@ -38,6 +39,7 @@ from harness.longitudinal import (
     timeline,
 )
 from harness.pairwise import load_pairwise
+from harness.picks import add_pick, load_picks
 from harness.showcase.interact import load_interactions
 from harness.showcase.vlm_judge import load_vlm_judge
 from harness.preflight import preflight_suite
@@ -175,6 +177,47 @@ def api_launch_vlm_judge(run_id: str, request: SidecarJobRequest) -> dict[str, A
         force=request.force,
     )
     return {"job_id": job_id}
+
+
+@app.post("/api/runs/{run_id}/pairwise")
+def api_launch_pairwise(run_id: str, request: SidecarJobRequest) -> dict[str, Any]:
+    _run_root(run_id)
+    path = _suite_path_or_404(request.suite_path)
+    job_id = launch_pairwise(
+        run_id,
+        path,
+        runs_root=RUNS_ROOT,
+        judge_model=request.judge_model,
+        force=request.force,
+    )
+    return {"job_id": job_id}
+
+
+class PickRef(BaseModel):
+    run_id: str
+    row_id: str
+    model_name: str
+
+
+class PickRequest(BaseModel):
+    task_id: str
+    winner: PickRef
+    contenders: list[PickRef]
+
+
+@app.get("/api/picks")
+def api_picks() -> dict[str, Any]:
+    return load_picks(RUNS_ROOT)
+
+
+@app.post("/api/picks")
+def api_add_pick(request: PickRequest) -> dict[str, Any]:
+    return add_pick(
+        request.task_id,
+        request.winner.model_dump(),
+        [ref.model_dump() for ref in request.contenders],
+        runs_root=RUNS_ROOT,
+    )
 
 
 @app.post("/api/runs/{run_id}/interactions")

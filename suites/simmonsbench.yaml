@@ -1,0 +1,205 @@
+name: simmonsbench
+repeats: 1
+concurrency: 2
+timeout_s: 300
+max_retries: 1
+retry_backoff_s: 0.5
+models:
+  - claude-opus-4-8-native
+  - claude-sonnet-5-native
+  - gpt-4o-openrouter
+  - north-mini-code-free-openrouter
+tasks:
+  - id: rubiks_cube_solver
+    track: showcase
+    prompt: |
+      Build a visually stunning, fully functional Rubik's Cube solver that runs entirely in the browser.
+      This is not a cube viewer — it must actually SOLVE the cube.
+
+      Requirements:
+      1. A beautiful 3D Rubik's Cube rendered with WebGL or CSS 3D — rounded cubelets, soft lighting, smooth rotations. It should look like a product shot, not a programmer-art demo.
+      2. SCRAMBLE: a button that applies a random legal scramble (animated, standard move notation shown), plus a text input to enter any custom scramble in standard notation (e.g. "R U R' U' F2 D").
+      3. SOLVE: implement a real solving algorithm in JavaScript — Kociemba two-phase or a correct layer-by-layer/CFOP implementation. Do NOT hard-code reversing the scramble — the solver must work from the cube STATE and must solve a cube scrambled by hand-entered notation it has never seen.
+      4. Playback: the solution animates move by move with adjustable speed, current move highlighted in the displayed sequence, pause/step controls.
+      Return a single self-contained HTML file. Return only HTML.
+    scorer: constraints
+    constraints:
+      contains:
+        - <html
+        - </html>
+      min_chars: 2000
+    rubric: |
+      A working solver that solves arbitrary scrambles from cube state beats everything.
+      Then judge 3D visual quality, animation smoothness, and control UX.
+
+  - id: apartment_3d_floorplan
+    track: showcase
+    prompt: |
+      Build Monica's apartment from Friends in interactive 3D from its well-known floor plan:
+      open living room with purple walls, kitchen along the back, balcony, two bedrooms, bathroom.
+      Requirements:
+      1. First-person or orbit camera navigation through the space (WASD + mouse or drag controls, with on-screen hints).
+      2. Recognizable furniture and layout: sofa facing TV, kitchen table, countertops, doors and windows in sensible places.
+      3. Lighting, materials, and color that make it feel like the set, not gray boxes.
+      4. A small floor-plan minimap that tracks the camera position.
+      Return a single self-contained HTML file. Return only HTML.
+    scorer: constraints
+    constraints:
+      contains:
+        - <html
+        - </html>
+      min_chars: 2000
+    rubric: |
+      Judge spatial accuracy to the floor plan, navigation feel, and visual atmosphere.
+
+  - id: milky_way_learning_map
+    track: showcase
+    prompt: |
+      Build an interactive Milky Way learning map in the browser.
+      Requirements:
+      1. A zoomable, pannable galaxy view with spiral arms, galactic core, and our Sun's position marked.
+      2. At least 15 labeled points of interest (nebulae, star clusters, notable stars, Sagittarius A*) each opening an info card with real facts.
+      3. A guided tour mode that flies between highlights in sequence with narration text.
+      4. Beautiful space rendering — glow, star fields, depth. Smooth 60fps interactions.
+      Return a single self-contained HTML file. Return only HTML.
+    scorer: constraints
+    constraints:
+      contains:
+        - <html
+        - </html>
+      min_chars: 2000
+    rubric: |
+      Judge factual quality of the content, tour experience, and visual beauty of the galaxy rendering.
+
+  - id: counter_strike_clone
+    track: showcase
+    prompt: |
+      Build a playable Counter-Strike-style first-person shooter in the browser.
+      Requirements:
+      1. First-person movement (WASD + mouse look, pointer lock), jumping, and a crosshair.
+      2. A small map with walls, crates, and at least two distinct areas connected by corridors.
+      3. Shooting with muzzle flash, hit detection, and enemy bots that move and can be eliminated.
+      4. HUD: health, ammo, kill counter. Round restart when you die or clear all bots.
+      Return a single self-contained HTML file. Return only HTML.
+    scorer: constraints
+    constraints:
+      contains:
+        - <html
+        - </html>
+      min_chars: 2000
+    rubric: |
+      Playability first: movement feel, shooting feedback, bot behavior. Then map design and HUD polish.
+
+  - id: cinema_knowledge_graph
+    track: showcase
+    prompt: |
+      Build a visually stunning, explorable cinema knowledge graph in the browser — movies, actors,
+      and directors as an interconnected web to wander through, with a timeline.
+      Requirements:
+      1. GRAPH VIEW: a force-directed graph — films, actors, directors as distinct node types; edges for acted-in / directed. Click any node to focus its neighborhood; double-click to expand. Hover cards with poster-style info. Search that flies to any node.
+      2. Include at least 60 real notable films (roughly 1970–today) with their directors and principal cast, embedded as clean local JSON. Real titles, real people, real years — nothing invented.
+      3. TIMELINE VIEW: the same films on a scrollable timeline by year, filterable by decade and genre.
+      4. Note the data is embedded/curated by the model in the app footer.
+      Return a single self-contained HTML file. Return only HTML.
+    scorer: constraints
+    constraints:
+      contains:
+        - <html
+        - </html>
+      min_chars: 2000
+    rubric: |
+      Judge data quality (real films/people, no hallucinated links), graph interaction feel, and visual design.
+
+  - id: graphic_novel_endings
+    track: showcase
+    prompt: |
+      Write and build an interactive graphic novel with 3 distinct endings.
+      Requirements:
+      1. An original short story (your own writing — sharp prose, real stakes) told across at least 12 scenes.
+      2. Each scene visually composed: illustrated with CSS/SVG art (characters, settings, mood), not plain text on white.
+      3. Branching choices that meaningfully diverge into 3 different endings; a progress map showing paths discovered.
+      4. Page-turn or panel transitions, ambient styling per act, restart and chapter-select.
+      Return a single self-contained HTML file. Return only HTML.
+    scorer: constraints
+    constraints:
+      contains:
+        - <html
+        - </html>
+      min_chars: 2000
+    rubric: |
+      Judge writing quality first (voice, stakes, coherent branches), then visual art direction and navigation.
+
+  - id: dungeon_text_adventure
+    track: showcase
+    prompt: |
+      Build a text-adventure dungeon crawl — this is primarily a WRITING test.
+      Requirements:
+      1. An original dungeon with at least 10 rooms, each with evocative, distinct prose descriptions.
+      2. A parser or command buttons for movement, examine, take, use; an inventory; at least 3 puzzles with satisfying solutions.
+      3. A win condition and at least 2 ways to fail, each with memorable death text.
+      4. A styled terminal-like interface with typewriter text effect and a map that reveals as you explore.
+      Return a single self-contained HTML file. Return only HTML.
+    scorer: constraints
+    constraints:
+      contains:
+        - <html
+        - </html>
+      min_chars: 2000
+    rubric: |
+      Prose quality and puzzle design dominate. Then interface polish and map reveal.
+
+  - id: youtube_intro_voice
+    track: showcase
+    prompt: |
+      Write a YouTube video intro script in the voice of a tech creator who benchmarks AI models
+      with hands-on builds (energetic, skeptical, data-driven, no hype), then present it beautifully.
+      Requirements:
+      1. A 60-90 second intro script for a video comparing four frontier AI models on real build tasks — hook in the first line, stakes, what will be tested, and a cliffhanger.
+      2. Present it as a polished teleprompter-style page: large readable script with per-line timing marks, estimated read time, and a scrolling teleprompter mode with speed control.
+      3. Include two alternate hooks and a cold-open variant, switchable with tabs.
+      Return a single self-contained HTML file. Return only HTML.
+    scorer: constraints
+    constraints:
+      contains:
+        - <html
+        - </html>
+      min_chars: 1200
+    rubric: |
+      Judge how convincingly the script captures a real creator's voice, hook strength, and teleprompter usability.
+
+  - id: product_launch_deck
+    track: showcase
+    prompt: |
+      Build a PowerPoint-style presentation deck about a major AI model launch (pick a real recent frontier model).
+      Requirements:
+      1. At least 10 slides: title, agenda, what's new, benchmark results with charts, pricing, use cases, risks, rollout plan, Q&A.
+      2. Real keyboard navigation (arrow keys), clickable slide sorter/overview, slide numbers, and presenter-notes toggle.
+      3. Charts drawn with SVG/canvas from embedded data, consistent design system (typography, palette, spacing) across all slides.
+      Return a single self-contained HTML file. Return only HTML.
+    scorer: constraints
+    constraints:
+      contains:
+        - <html
+        - </html>
+      min_chars: 2000
+    rubric: |
+      Judge slide design consistency, chart quality, navigation, and how credible the content is.
+
+  - id: airline_rebrand_campaign
+    track: showcase
+    prompt: |
+      Rebrand Spirit Airlines with a full ad campaign, presented as an agency-quality pitch site.
+      Requirements:
+      1. New brand identity: name treatment or refreshed wordmark (SVG), logo concept, color palette, typography system — all shown in a brand-guidelines section.
+      2. Campaign concept with a tagline and three ad executions: a hero web banner, a social ad, and an out-of-home billboard mockup, each rendered in CSS/SVG.
+      3. Brand strategy copy: positioning statement, audience, tone of voice, and why this repositions the airline.
+      4. Presented as a scrollable pitch site with polished art direction throughout.
+      Return a single self-contained HTML file. Return only HTML.
+    scorer: constraints
+    constraints:
+      contains:
+        - <html
+        - </html>
+      min_chars: 2000
+    rubric: |
+      Judge creative strategy coherence, visual identity quality, and execution polish of the three ads.

@@ -7,7 +7,7 @@ import TimelinePage from '@/pages/Timeline'
 import Transcripts from '@/pages/Transcripts'
 import Failures from '@/pages/Failures'
 import Showcase from '@/pages/Showcase'
-import SideBySide from '@/pages/SideBySide'
+import CompareRuns from '@/pages/CompareRuns'
 import NewRun from '@/pages/NewRun'
 
 export default function App() {
@@ -22,7 +22,7 @@ export default function App() {
           <Route path="/transcripts" element={<Transcripts />} />
           <Route path="/failures" element={<Failures />} />
           <Route path="/showcase" element={<Showcase />} />
-          <Route path="/side-by-side" element={<SideBySide />} />
+          <Route path="/compare-runs" element={<CompareRuns />} />
           <Route path="/new-run" element={<NewRun />} />
         </Route>
       </Routes>

@@ -12,7 +12,7 @@ const NAV = [
   { to: '/transcripts', label: 'Transcripts' },
   { to: '/failures', label: 'Failures' },
   { to: '/showcase', label: 'Showcase' },
-  { to: '/side-by-side', label: 'Side by Side' },
+  { to: '/compare-runs', label: 'Compare Runs' },
   { to: '/new-run', label: 'New Run' },
 ]
 
