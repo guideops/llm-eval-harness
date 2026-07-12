@@ -15,6 +15,12 @@ models:
     context_window_tokens: 1000000
     price_input_per_million: 2.0
     price_output_per_million: 10.0
+  - name: claude-opus-4-8-openrouter
+    provider: openrouter
+    id: anthropic/claude-opus-4.8
+    max_tokens: 4096
+    price_input_per_million: 5.0
+    price_output_per_million: 25.0
   - name: gpt-4o-openrouter
     provider: openrouter
     id: openai/gpt-4o
